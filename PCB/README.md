@@ -293,8 +293,9 @@ JLCPCB-placed parts: the hand-soldered connectors and headers (J1-J8) and the lo
 (SH1, SH2) are `hand=#true` in the KDL,
 which marks them Hand/DNP in the BOM and, from Stackup 0.3.0, makes the PCB sync give their
 footprints KiCad's *Exclude from position files* and *Exclude from BOM* attributes. The mounting
-holes' stock footprint carries both attributes itself. Check JLCPCB's placement preview for rotation and pin 1 on U1-U3, Q1, D1-D3 and SW1.
-F1 has no LCSC number (see Accepted risks): order it through global sourcing or consign it.
+holes' stock footprint carries both attributes itself. Check the assembler's placement preview for rotation and pin 1 on U1-U3, Q1, D1-D3 and SW1.
+U2 (STM32C092FCP6) has low/zero LCSC stock (0 at LCSC / 1 at JLCPCB on 2026-12-05; Mouser 3,482,
+DigiKey 691), so plan on Mouser/DigiKey sourcing (turnkey or consigned).
 
 Regenerate everything after any board change. Refill and save the pours first, because the
 exporters plot the fills stored in the board file:

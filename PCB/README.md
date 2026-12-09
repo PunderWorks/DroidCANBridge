@@ -77,6 +77,8 @@ power and signals flowing left to right:
 - Two M3 holes in opposite corners: H1 bottom-left, H2 top-right (above J_PWR_OUT). Each has a
   3.5 mm-radius copper keep-out on both layers (rule areas `Keepout H1/H2`), so screw heads,
   washers and standoffs sit on bare board, not on the GND pour.
+  The printable standoff in [../standoff/](../standoff/README.md) is built around these holes, the
+  outline and the J1/J6 solder joints near the free corners: update it if any of them move.
 - GND pours fill both layers. The bottom one gives the passthrough's return a solid path under the
   3 mm +5V_IN track. Pads join them through thermal reliefs with 0.5 mm spokes, wide enough for the
   WAGO GND pins and still easy to hand-solder. 26 GND stitching vias (0.8/0.4 mm) around the

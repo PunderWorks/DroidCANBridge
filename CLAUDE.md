@@ -13,6 +13,8 @@ before changing the hardware, and add to it rather than re-deciding something al
 - `PCB/` — hardware. `PCB/stackup/` holds the Stackup design, `PCB/datasheets/` the manufacturer
   datasheets (fetched with the `pcb-design` skill's `datasheet.py`), and the KiCad project
   (`DroidCANBridge.*`) lives beside them.
+- `standoff/` — 3D-printable mounting standoff: STL, STEP and the Fusion source (`.f3d`). See its
+  README; it follows the board outline and mounting holes.
 - `ci/` — the Cargo-locked Stackup CLI (`ci/stackup/`) and the PCB sync check (`check_pcb_sync.py`).
 - `src/`, `include/`, `test/` — firmware (PlatformIO, STM32C092). Not started yet.
 

@@ -16,7 +16,8 @@ using punder_can::serial::kFormat8N1;
 //   e.g. "4T6|20\r". A PSI rebuilt for 9600 uses the Custom profile.
 // - Pololu Maestro: 9600 8N1 is what Amidala's Maestro driver uses
 //   (maestro::kDefaultBaud); the Maestro detects the baud rate itself.
-// - HCR Vocalizer (embedded): Config.txt BaudRate=9600 on Serial1 by default.
+// - HCR Vocalizer (embedded): Config.txt BaudRate=9600 on Serial1 by default,
+//   as HCR's Arduino library assumes (HCR_BAUD_RATE).
 //   Commands sit in <...> containers, e.g. "<SH1>"; queries such as "<QEH>"
 //   answer "<QEH,12>", which the bridge carries back to the host. A Vocalizer
 //   set to another BaudRate uses the Custom profile.

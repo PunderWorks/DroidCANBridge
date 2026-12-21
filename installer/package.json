@@ -1,0 +1,12 @@
+{
+  "name": "droidcanbridge-installer",
+  "private": true,
+  "type": "module",
+  "description": "Web Serial installer for DroidCANBridge: firmware and settings over the FTDI header",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

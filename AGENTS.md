@@ -18,6 +18,11 @@ before changing the hardware, and add to it rather than re-deciding something al
   `src/core/` is hardware-agnostic and covered by native tests; `src/hw/` holds the thin FDCAN, UART,
   clock and option-byte adapters; `main.cpp` wires them to PunderCAN's `SerialBridge`.
   `boards/` has the custom board definition and linker script.
+- `installer/` — the Web Serial installer (firmware + settings over the FTDI header, via the ROM
+  bootloader). Logic in `installer/js/` is tested with `node --test` against a simulated
+  bootloader; `app.js` and `js/webserial.js` stay thin. The settings record is defined twice,
+  in `src/core/settings.cpp` and `installer/js/settings.js`: change both, and keep their shared
+  golden vectors in step. `installer.yml` deploys it to GitHub Pages with the latest release.
 
 ## Git workflow
 

@@ -16,6 +16,7 @@ jobs:
     outputs:
       pcb: ${{ github.event_name != 'pull_request' || steps.filter.outputs.pcb == 'true' }}
       firmware: ${{ github.event_name != 'pull_request' || steps.filter.outputs.firmware == 'true' }}
+      installer: ${{ github.event_name != 'pull_request' || steps.filter.outputs.installer == 'true' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -34,6 +35,13 @@ jobs:
               - 'boards/**'
               - 'platformio.ini'
               - 'scripts/firmware/**'
+              - '.github/workflows/ci.yml'
+            installer:
+              - 'installer/**'
+              - 'scripts/installer_manifest.py'
+              - 'scripts/test_installer_manifest.py'
+              - 'src/version.h'
+              - '.github/workflows/installer.yml'
               - '.github/workflows/ci.yml'
 
   # ── Stackup hardware design ───────────────────────────────────────────────
@@ -180,6 +188,30 @@ jobs:
             .pio/build/droidcanbridge/firmware.elf
           retention-days: 30
 
+  # ── Web installer ─────────────────────────────────────────────────────────
+  # The installer's settings encoder, bootloader client and install order
+  # (installer/js), against a simulated STM32 bootloader, and the script
+  # that packages a release for it. installer.yml deploys the page.
+  installer:
+    name: Installer Tests
+    needs: changes
+    if: needs.changes.outputs.installer == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Installer tests
+        working-directory: installer
+        run: node --test
+
+      - name: Packaging script tests
+        run: python3 -m unittest discover -s scripts -p 'test_installer_manifest.py'
+
   # ── Single required check ─────────────────────────────────────────────────
   # The one status check to require on main. Jobs above may be skipped when a
   # PR doesn't touch their area; this job always runs and fails if any job
@@ -188,7 +220,7 @@ jobs:
   ci-result:
     name: CI Result
     if: always()
-    needs: [changes, stackup, firmware]
+    needs: [changes, stackup, firmware, installer]
     runs-on: ubuntu-latest
 
     steps:

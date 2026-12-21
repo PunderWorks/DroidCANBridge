@@ -154,6 +154,13 @@ Supply states: WAGO only, FTDI only, both, and the bridge unpowered with the UAR
   bootloader over UART and can write option bytes). From then on, holding SW_BOOT through a reset
   always reaches the bootloader, whatever the firmware does. Firmware should also check the bit at
   startup and clear it if a board somehow skipped the step.
+  *Added 2026-12-21:* the web installer (`installer/`) takes the other route and leaves option
+  bytes alone, since a bad option-byte write over the bootloader could lock the chip. It erases
+  flash page 0 first and writes it last, so the chip looks empty, and keeps reaching the
+  bootloader, until the whole image is written and verified. The firmware's first act at startup
+  is clearing nBOOT_SEL (`src/hw/boot_select.cpp`). The one gap: a first firmware that dies before
+  that line would leave no way back. STM32CubeProgrammer's `-ob nBOOT_SEL=0` before the first
+  install closes it for anyone who wants that certainty.
 - **PB6 (UART TX):** open-drain alternate function, internal pull-up and pull-down off (required to
   sustain more than 4 V, DS14720 Table 21 note 2).
 - **PB7 (UART RX):** no internal pull needed (R_RXPU).

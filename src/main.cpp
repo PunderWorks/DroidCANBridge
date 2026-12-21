@@ -13,6 +13,7 @@
 
 #include "core/bridge_config.h"
 #include "core/profiles.h"
+#include "core/settings.h"
 #include "core/status_line.h"
 #include "core/uart_config.h"
 #include "core/uart_pump.h"
@@ -20,21 +21,6 @@
 #include "hw/device_uart.h"
 #include "hw/fdcan_bus.h"
 #include "version.h"
-
-// Build-time settings for bench use until the installer writes the settings
-// page: e.g. build_flags = -DDCB_NODE_ID=71 -DDCB_PROFILE=2 -DDCB_LABEL='"dome-psi"'
-#ifndef DCB_NODE_ID
-#define DCB_NODE_ID 70
-#endif
-#ifndef DCB_PROFILE
-#define DCB_PROFILE 0
-#endif
-#ifndef DCB_LABEL
-#define DCB_LABEL ""
-#endif
-#ifndef DCB_BAUD
-#define DCB_BAUD 9600
-#endif
 
 PUNDERCAN_APP_DESCRIPTOR(kAppDesc, "com.punderworks.droidcanbridge", HW_MAJOR, HW_MINOR_MIN, HW_MINOR_MAX,
                          FIRMWARE_MAJOR, FIRMWARE_MINOR, FIRMWARE_PATCH, DCB_VCS_COMMIT);
@@ -50,6 +36,7 @@ uint8_t gToHost[256];
 uint8_t gToDevice[512];
 
 dcb::BridgeConfig gConfig;
+dcb::SettingsStatus gSettings = dcb::SettingsStatus::kBlank;
 dcb::FdcanBus gBus;
 dcb::DeviceUart gUart;
 dcb::UartConfig gUartConfig(gUart);
@@ -81,21 +68,21 @@ void printStatus() {
   s.poolUsed = pool.used;
   s.poolPeak = pool.peak;
   s.poolCapacity = pool.capacity;
+  s.settings = dcb::settingsStatusName(gSettings);
   char line[256];
   dcb::formatStatus(line, sizeof(line), s);
   Serial.println(line);
 }
 
+// The settings page the installer writes (core/settings.h). Without a good
+// one the bridge still joins the bus, on the defaults (node 70, Custom 9600
+// 8N1, no label), reporting HEALTH_WARNING so the problem shows in Amidala.
 void loadConfig() {
-  gConfig.nodeId = DCB_NODE_ID;
-  gConfig.profile = DCB_PROFILE;
-  gConfig.baud = DCB_BAUD;
-  gConfig.format = punder_can::serial::kFormat8N1;
-  dcb::setLabel(gConfig.label, DCB_LABEL);
-  if (!dcb::nodeIdOk(gConfig.nodeId)) {
-    Serial.print(F("Node ID out of the bridge block, using "));
-    Serial.println(dcb::kDefaultNodeId);
-    gConfig.nodeId = dcb::kDefaultNodeId;
+  gSettings = dcb::decodeSettings((const uint8_t *)dcb::kSettingsAddress, dcb::kSettingsSize, &gConfig);
+  if (gSettings != dcb::SettingsStatus::kOk) {
+    Serial.print(F("Settings "));
+    Serial.print(dcb::settingsStatusName(gSettings));
+    Serial.println(F(": using defaults. Set this bridge up with the web installer."));
   }
 }
 
@@ -128,6 +115,7 @@ void setup() {
   gNode.setIdentity(id);
 
   if (!gBridge.attach(gNode) || !gBridge.add(gPort)) Serial.println(F("Serial bridge setup failed"));
+  gPort.setInfo(gConfig.profile, gConfig.label);  // what GetPortInfo reports
   if (!gBus.begin()) Serial.println(F("CAN controller failed to start"));
   gNode.start(gConfig.nodeId, &gBus, millis());
   printStatus();
@@ -142,7 +130,9 @@ void loop() {
 
   gPump.service(now);
   gBridge.tick(now);
-  gNode.setHealth(gBus.offBus() ? 2 : 0);  // uavcan.protocol.NodeStatus HEALTH_ERROR / HEALTH_OK
+  // uavcan.protocol.NodeStatus: HEALTH_ERROR off the bus, HEALTH_WARNING on
+  // default settings, else HEALTH_OK.
+  gNode.setHealth(gBus.offBus() ? 2 : gSettings != dcb::SettingsStatus::kOk ? 1 : 0);
   gNode.tick(now);
 
   // Status on the FTDI header: every 10 s, and at once for any key.

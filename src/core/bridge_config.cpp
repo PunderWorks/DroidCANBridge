@@ -5,7 +5,7 @@
 
 namespace dcb {
 
-bool nodeIdOk(uint8_t id) { return id >= kBridgeNodeIdMin && id <= kBridgeNodeIdMax; }
+bool nodeIdOk(uint8_t id) { return punder_can::node_ids::isBridge(id); }
 
 void setLabel(char *out, const char *in) {
   size_t i = 0;

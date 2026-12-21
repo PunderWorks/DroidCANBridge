@@ -269,6 +269,43 @@ void test_host_learns_the_bridge_name() {
   TEST_ASSERT_EQUAL_STRING("com.punderworks.droidcanbridge", info->name);
 }
 
+struct InfoGot {
+  int calls = 0;
+  bool ok = false;
+  SerialPortInfo info;
+  static void on(void *ctx, CallStatus st, const SerialPortInfo *i) {
+    InfoGot *g = static_cast<InfoGot *>(ctx);
+    g->calls++;
+    g->ok = st == CallStatus::kOk && i;
+    if (i) g->info = *i;
+  }
+};
+
+void test_host_reads_label_and_profile() {
+  Rig r(ProfileId::kPsiPro);
+  TEST_ASSERT_TRUE(r.port.setInfo((uint8_t)ProfileId::kPsiPro, "dome-front-psi"));
+  InfoGot g;
+  TEST_ASSERT_TRUE(r.host.requestPortInfo(kBridge, 0, InfoGot::on, &g) != 0);
+  r.run(50);
+  TEST_ASSERT_EQUAL(1, g.calls);
+  TEST_ASSERT_TRUE(g.ok);
+  TEST_ASSERT_EQUAL_UINT8(serial::kProfilePsiPro, g.info.profile);
+  TEST_ASSERT_EQUAL_UINT32(2400, g.info.baud);
+  TEST_ASSERT_EQUAL_STRING("dome-front-psi", g.info.label);
+}
+
+void test_hcr_bridge_reports_its_profile() {
+  Rig r(ProfileId::kHcr);
+  TEST_ASSERT_TRUE(r.port.setInfo((uint8_t)ProfileId::kHcr, "body-vocalizer"));
+  InfoGot g;
+  TEST_ASSERT_TRUE(r.host.requestPortInfo(kBridge, 0, InfoGot::on, &g) != 0);
+  r.run(50);
+  TEST_ASSERT_TRUE(g.ok);
+  TEST_ASSERT_EQUAL_UINT8(4, g.info.profile);
+  TEST_ASSERT_EQUAL_UINT32(9600, g.info.baud);
+  TEST_ASSERT_EQUAL_STRING("body-vocalizer", g.info.label);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_profile_sets_the_uart_at_boot);
@@ -282,5 +319,7 @@ int main() {
   RUN_TEST(test_host_changes_baud_and_format);
   RUN_TEST(test_host_asking_for_an_unsupported_baud_is_refused);
   RUN_TEST(test_host_learns_the_bridge_name);
+  RUN_TEST(test_host_reads_label_and_profile);
+  RUN_TEST(test_hcr_bridge_reports_its_profile);
   return UNITY_END();
 }

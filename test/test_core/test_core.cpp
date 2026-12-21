@@ -1,5 +1,6 @@
 // Unit tests for the bridge's hardware-agnostic core: profiles, UART
 // settings, configuration, CAN timing, the RX frame ring and the status line.
+#include <stdio.h>
 #include <string.h>
 #include <unity.h>
 
@@ -9,8 +10,11 @@
 #include "core/can_timing.h"
 #include "core/frame_ring.h"
 #include "core/profiles.h"
+#include "core/settings.h"
 #include "core/status_line.h"
 #include "core/uart_config.h"
+
+#include <punder_can/image_check.h>
 
 using namespace dcb;
 using namespace punder_can::serial;
@@ -35,6 +39,11 @@ void test_profiles_have_their_documented_defaults() {
   const Profile *maestro = findProfile((uint8_t)ProfileId::kMaestro);
   TEST_ASSERT_NOT_NULL(maestro);
   TEST_ASSERT_EQUAL_UINT32(9600, maestro->baud);
+  const Profile *hcr = findProfile((uint8_t)ProfileId::kHcr);
+  TEST_ASSERT_NOT_NULL(hcr);
+  TEST_ASSERT_EQUAL_UINT32(9600, hcr->baud);
+  TEST_ASSERT_EQUAL_UINT8(punder_can::serial::kFormat8N1, hcr->format);
+  TEST_ASSERT_EQUAL_STRING("hcr", hcr->key);
 
   TEST_ASSERT_NOT_NULL(findProfile((uint8_t)ProfileId::kCustom));
 }
@@ -45,12 +54,13 @@ void test_profile_ids_are_stable() {
   TEST_ASSERT_EQUAL_UINT8(1, (uint8_t)ProfileId::kAstroPixels);
   TEST_ASSERT_EQUAL_UINT8(2, (uint8_t)ProfileId::kPsiPro);
   TEST_ASSERT_EQUAL_UINT8(3, (uint8_t)ProfileId::kMaestro);
+  TEST_ASSERT_EQUAL_UINT8(4, (uint8_t)ProfileId::kHcr);
 }
 
 void test_unknown_profile_is_not_found() { TEST_ASSERT_NULL(findProfile(200)); }
 
 void test_every_profile_is_listed_once_with_valid_settings() {
-  TEST_ASSERT_EQUAL_UINT8(4, profileCount());
+  TEST_ASSERT_EQUAL_UINT8(5, profileCount());
   for (uint8_t i = 0; i < profileCount(); i++) {
     const Profile &p = profileAt(i);
     TEST_ASSERT_TRUE(baudOk(p.baud));
@@ -327,6 +337,180 @@ void test_ring_wraps_its_8_bit_indices() {
   TEST_ASSERT_EQUAL_UINT32(0 + 1, r.dropped());
 }
 
+// ---- Settings record ------------------------------------------------------------
+
+// Golden records, computed independently (Python struct + zlib.crc32) and
+// repeated in installer/test: the firmware and the installer must agree on
+// every byte.
+struct SettingsVector {
+  uint8_t nodeId, profile, format;
+  uint32_t baud;
+  const char *label;
+  const char *hex;
+};
+static const SettingsVector kSettingsVectors[] = {
+    {71, 2, 0, 2400, "dome-psi",
+     "444342530147020060090000646f6d652d7073690000000000000000000000000000000000000000000000000000000084bf7d66"},
+    {99, 4, 0, 9600, "HCR body vocalizer",
+     "44434253016304008025000048435220626f647920766f63616c697a65720000000000000000000000000000000000003d3fd63f"},
+    {70, 0, 0, 9600, "",
+     "44434253014600008025000000000000000000000000000000000000000000000000000000000000000000000000000037c619c5"},
+    {85, 3, 1, 115200, "legs",
+     "444342530155030100c201006c6567730000000000000000000000000000000000000000000000000000000000000000f0c993ab"},
+};
+
+static void fromHex(const char *hex, uint8_t *out) {
+  for (size_t i = 0; hex[2 * i]; i++) {
+    unsigned v = 0;
+    sscanf(hex + 2 * i, "%2x", &v);
+    out[i] = (uint8_t)v;
+  }
+}
+
+static BridgeConfig vectorConfig(const SettingsVector &v) {
+  BridgeConfig c;
+  c.nodeId = v.nodeId;
+  c.profile = v.profile;
+  c.format = v.format;
+  c.baud = v.baud;
+  setLabel(c.label, v.label);
+  return c;
+}
+
+static void goodRecord(uint8_t *rec) { fromHex(kSettingsVectors[0].hex, rec); }
+
+// Rewrites the CRC after a test changes a field, so only that field is wrong.
+static void reseal(uint8_t *rec) {
+  uint32_t crc = punder_can::crc32(rec, 48);
+  for (int i = 0; i < 4; i++) rec[48 + i] = (uint8_t)(crc >> (8 * i));
+}
+
+void test_settings_encode_matches_the_golden_bytes() {
+  for (const SettingsVector &v : kSettingsVectors) {
+    uint8_t want[kSettingsSize];
+    fromHex(v.hex, want);
+    uint8_t out[kSettingsWriteSize];
+    TEST_ASSERT_TRUE(encodeSettings(vectorConfig(v), out, sizeof(out)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, out, kSettingsSize);
+    for (size_t i = kSettingsSize; i < kSettingsWriteSize; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, out[i]);
+  }
+}
+
+void test_settings_decode_the_golden_bytes() {
+  for (const SettingsVector &v : kSettingsVectors) {
+    uint8_t rec[kSettingsSize];
+    fromHex(v.hex, rec);
+    BridgeConfig c;
+    TEST_ASSERT_EQUAL(SettingsStatus::kOk, decodeSettings(rec, sizeof(rec), &c));
+    TEST_ASSERT_EQUAL_UINT8(v.nodeId, c.nodeId);
+    TEST_ASSERT_EQUAL_UINT8(v.profile, c.profile);
+    TEST_ASSERT_EQUAL_UINT8(v.format, c.format);
+    TEST_ASSERT_EQUAL_UINT32(v.baud, c.baud);
+    TEST_ASSERT_EQUAL_STRING(v.label, c.label);
+  }
+}
+
+void test_settings_erased_page_is_blank() {
+  uint8_t rec[kSettingsWriteSize];
+  memset(rec, 0xFF, sizeof(rec));
+  BridgeConfig c;
+  c.nodeId = 77;
+  TEST_ASSERT_EQUAL(SettingsStatus::kBlank, decodeSettings(rec, sizeof(rec), &c));
+  TEST_ASSERT_EQUAL_UINT8(77, c.nodeId);  // untouched
+  TEST_ASSERT_EQUAL_STRING("not configured", settingsStatusName(SettingsStatus::kBlank));
+}
+
+void test_settings_reject_foreign_and_newer_records() {
+  uint8_t rec[kSettingsSize];
+  BridgeConfig c;
+  goodRecord(rec);
+  rec[0] ^= 1;
+  TEST_ASSERT_EQUAL(SettingsStatus::kBadMagic, decodeSettings(rec, sizeof(rec), &c));
+  goodRecord(rec);
+  rec[4] = 2;
+  reseal(rec);
+  TEST_ASSERT_EQUAL(SettingsStatus::kBadLayout, decodeSettings(rec, sizeof(rec), &c));
+  goodRecord(rec);
+  TEST_ASSERT_EQUAL(SettingsStatus::kBadMagic, decodeSettings(rec, kSettingsSize - 1, &c));
+}
+
+void test_settings_reject_a_damaged_record() {
+  uint8_t rec[kSettingsSize];
+  BridgeConfig c;
+  for (size_t i = 5; i < kSettingsSize; i++) {
+    goodRecord(rec);
+    rec[i] ^= 0x10;
+    TEST_ASSERT_EQUAL(SettingsStatus::kBadCrc, decodeSettings(rec, sizeof(rec), &c));
+  }
+}
+
+void test_settings_reject_out_of_range_values() {
+  uint8_t rec[kSettingsSize];
+  BridgeConfig c;
+  struct { size_t at; uint8_t value; } cases[] = {
+      {5, 69},     // node ID below the bridge block
+      {5, 100},    // and above it
+      {7, 4},      // no such format
+      {8, 0},      // baud 0 (all four bytes cleared below)
+      {12, 0x07},  // control character in the label
+      {12, 0x80},  // non-ASCII
+      {30, 'x'},   // text after the label's NUL
+      {44, 'x'},   // label fills all 33 bytes: no NUL
+      {45, 1},     // reserved
+      {47, 1},
+  };
+  for (const auto &k : cases) {
+    goodRecord(rec);
+    rec[k.at] = k.value;
+    if (k.at == 8) memset(rec + 8, 0, 4);
+    reseal(rec);
+    TEST_ASSERT_EQUAL_MESSAGE(SettingsStatus::kBadValue, decodeSettings(rec, sizeof(rec), &c), "case");
+  }
+}
+
+void test_settings_keep_an_unknown_profile() {
+  // A profile newer than this firmware still decodes: the bridge runs it as
+  // Custom (startingUart) and reports the number as stored.
+  uint8_t rec[kSettingsSize];
+  goodRecord(rec);
+  rec[6] = 42;
+  reseal(rec);
+  BridgeConfig c;
+  TEST_ASSERT_EQUAL(SettingsStatus::kOk, decodeSettings(rec, sizeof(rec), &c));
+  TEST_ASSERT_EQUAL_UINT8(42, c.profile);
+}
+
+void test_settings_encode_refuses_what_would_not_decode() {
+  uint8_t out[kSettingsWriteSize];
+  memset(out, 0xAA, sizeof(out));
+  BridgeConfig c;
+  c.nodeId = 10;
+  TEST_ASSERT_FALSE(encodeSettings(c, out, sizeof(out)));
+  c = BridgeConfig();
+  c.baud = 300;
+  TEST_ASSERT_FALSE(encodeSettings(c, out, sizeof(out)));
+  c = BridgeConfig();
+  c.format = 9;
+  TEST_ASSERT_FALSE(encodeSettings(c, out, sizeof(out)));
+  c = BridgeConfig();
+  c.label[0] = '\t';
+  TEST_ASSERT_FALSE(encodeSettings(c, out, sizeof(out)));
+  c = BridgeConfig();
+  memset(c.label, 'a', sizeof(c.label));  // no terminator
+  TEST_ASSERT_FALSE(encodeSettings(c, out, sizeof(out)));
+  TEST_ASSERT_FALSE(encodeSettings(BridgeConfig(), out, kSettingsWriteSize - 1));
+  TEST_ASSERT_EQUAL_HEX8(0xAA, out[0]);  // nothing written
+}
+
+void test_settings_status_names() {
+  TEST_ASSERT_EQUAL_STRING("ok", settingsStatusName(SettingsStatus::kOk));
+  TEST_ASSERT_EQUAL_STRING("unrecognized", settingsStatusName(SettingsStatus::kBadMagic));
+  TEST_ASSERT_EQUAL_STRING("newer layout", settingsStatusName(SettingsStatus::kBadLayout));
+  TEST_ASSERT_EQUAL_STRING("damaged", settingsStatusName(SettingsStatus::kBadCrc));
+  TEST_ASSERT_EQUAL_STRING("out of range", settingsStatusName(SettingsStatus::kBadValue));
+  TEST_ASSERT_EQUAL_STRING("?", settingsStatusName((SettingsStatus)99));
+}
+
 // ---- Status line --------------------------------------------------------------
 
 static StatusSnapshot snapshot() {
@@ -344,6 +528,7 @@ static StatusSnapshot snapshot() {
   s.poolUsed = 3;
   s.poolPeak = 9;
   s.poolCapacity = 64;
+  s.settings = "ok";
   return s;
 }
 
@@ -357,6 +542,7 @@ void test_status_line_names_the_bridge_and_its_host() {
   TEST_ASSERT_TRUE(line.find("bus running") != std::string::npos);
   TEST_ASSERT_TRUE(line.find("to host 5 to dev 7") != std::string::npos);
   TEST_ASSERT_TRUE(line.find("pool 3/64 peak 9") != std::string::npos);
+  TEST_ASSERT_TRUE(line.find("settings ok") != std::string::npos);
 }
 
 void test_status_line_without_a_host() {
@@ -422,5 +608,14 @@ int main() {
   RUN_TEST(test_status_line_without_a_host);
   RUN_TEST(test_status_line_counts_dropped_bytes_and_frames);
   RUN_TEST(test_status_line_truncates_to_the_buffer);
+  RUN_TEST(test_settings_encode_matches_the_golden_bytes);
+  RUN_TEST(test_settings_decode_the_golden_bytes);
+  RUN_TEST(test_settings_erased_page_is_blank);
+  RUN_TEST(test_settings_reject_foreign_and_newer_records);
+  RUN_TEST(test_settings_reject_a_damaged_record);
+  RUN_TEST(test_settings_reject_out_of_range_values);
+  RUN_TEST(test_settings_keep_an_unknown_profile);
+  RUN_TEST(test_settings_encode_refuses_what_would_not_decode);
+  RUN_TEST(test_settings_status_names);
   return UNITY_END();
 }

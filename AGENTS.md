@@ -23,7 +23,7 @@ before changing the hardware, and add to it rather than re-deciding something al
   `boards/` has the custom board definition and linker script.
 - `installer/` — the Web Serial installer (firmware + settings over the FTDI header, via the ROM
   bootloader). Logic in `installer/js/` is tested with `node --test` against a simulated
-  bootloader; `app.js` and `js/webserial.js` stay thin. The settings record is defined twice,
+  bootloader; `app.js` and `js/webserial.js` stay thin, and Playwright tests in `installer/e2e/` run the page in Chromium with Web Serial faked onto that simulator. The settings record is defined twice,
   in `src/core/settings.cpp` and `installer/js/settings.js`: change both, and keep their shared
   golden vectors in step. `installer.yml` deploys it to GitHub Pages with the latest release.
 

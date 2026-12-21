@@ -4,14 +4,14 @@
 import { configProblem, defaultConfig, findProfile, FORMATS, PROFILE_CUSTOM, PROFILES } from './js/settings.js';
 import { Stm32Boot } from './js/stm32boot.js';
 import {
-  hasFirmware, identify, readBootState, readSettings, sha256Hex, startFirmware, writeFirmware, writeSettings,
+  hasFirmware, identify, installedSummary, readBootState, readInstalled, readSettings, sha256Hex, startFirmware, writeFirmware, writeSettings,
 } from './js/installer.js';
 import { WebSerialTransport } from './js/webserial.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
   connect: $('connect'), disconnect: $('disconnect'), install: $('install'), save: $('save'),
-  board: $('board'), chip: $('board-chip'), boot: $('board-boot'), saved: $('board-settings'),
+  board: $('board'), chip: $('board-chip'), firmware: $('board-firmware'), boot: $('board-boot'), saved: $('board-settings'),
   nodeId: $('node-id'), profile: $('profile'), profileHint: $('profile-hint'), customUart: $('custom-uart'),
   baud: $('baud'), format: $('format'), label: $('label'), formError: $('form-error'),
   firmwareInfo: $('firmware-info'), progress: $('progress'), status: $('status'), log: $('log'),
@@ -21,6 +21,7 @@ let transport = null;
 let boot = null;
 let manifest = null;
 let busy = false;
+let installed = null;  // readInstalled() of the connected bridge
 
 function log(msg) {
   ui.log.textContent += `${new Date().toLocaleTimeString()}  ${msg}\n`;
@@ -80,7 +81,15 @@ function formProblem() {
   return problem;
 }
 
+// The install button says what it will do for the connected bridge.
+function installLabel() {
+  const available = manifest && manifest.version ? manifest.version : null;
+  if (installed) return installedSummary(installed, available).action || 'Install firmware and save settings';
+  return available ? `Install firmware ${available}` : 'Install firmware and save settings';
+}
+
 function refreshButtons() {
+  ui.install.textContent = installLabel();
   const ready = !!boot && !busy;
   ui.connect.disabled = busy || !navigator.serial;
   ui.connect.hidden = !!boot;
@@ -149,6 +158,8 @@ async function connect() {
     const info = await identify(b);
     boot = b;
     ui.chip.textContent = `STM32C092, bootloader ${info.version}`;
+    installed = await readInstalled(b);
+    ui.firmware.textContent = installedSummary(installed, manifest && manifest.version ? manifest.version : null).text;
     const state = await readBootState(b);
     if (!state) {
       ui.boot.textContent = 'unknown (option bytes unreadable)';
@@ -187,6 +198,7 @@ async function connect() {
 
 async function disconnect() {
   boot = null;
+  installed = null;
   ui.board.hidden = true;
   if (transport) {
     const t = transport;

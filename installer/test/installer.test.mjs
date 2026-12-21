@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { ByteQueue, TimeoutError } from '../js/byte_queue.js';
 import { NackError, Stm32Boot } from '../js/stm32boot.js';
 import {
+  APP_ADDRESS, compareVersions, DESCRIPTOR_ADDRESS, installedSummary, parseDescriptor, readInstalled,
   FLASH_BASE, hasFirmware, identify, imageProblem, MAX_IMAGE_SIZE, PAGE_SIZE, readBootState, readSettings,
   SETTINGS_PAGE, sha256Hex, startFirmware, writeFirmware, writeSettings,
 } from '../js/installer.js';
@@ -251,6 +252,114 @@ test('firmware is only found once its vector table is in', async () => {
   chip.failAfterWrites = 3;
   await assert.rejects(writeFirmware(boot, image()));
   assert.ok(chip.looksEmpty);  // interrupted: the old firmware's vector table is gone too
+});
+
+// ---- What's installed -------------------------------------------------------
+
+function descriptor({ board = 'com.punderworks.droidcanbridge', version = [0, 3, 0], commit = 0x46ce9092, stamp = true } = {}) {
+  const d = new Uint8Array(80);
+  d.set(new TextEncoder().encode('PWAppDsc'), 0);
+  d[8] = 1;
+  d[9] = 1;  // hardware 1.0-0
+  d.set(version, 12);
+  const v = new DataView(d.buffer);
+  v.setUint32(16, commit, true);
+  if (stamp) v.setUint32(28, 0x53544d50, true);
+  d.set(new TextEncoder().encode(board), 32);
+  return d;
+}
+
+function vectorTable(sp, base) {
+  const t = new Uint8Array(8);
+  new DataView(t.buffer).setUint32(0, sp, true);
+  new DataView(t.buffer).setUint32(4, base + 0xc1, true);
+  return t;
+}
+
+async function chipWith(parts) {
+  const { chip, boot } = connected();
+  await boot.sync();
+  for (const [address, bytes] of parts) chip.flash.set(bytes, address - FLASH_BASE);
+  return { chip, boot };
+}
+
+test('descriptors are parsed, and anything else is not one', () => {
+  assert.deepEqual(parseDescriptor(descriptor()), {
+    board: 'com.punderworks.droidcanbridge', hwMajor: 1, hwMinorMin: 0, hwMinorMax: 0,
+    version: '0.3.0', commit: '46ce9092', stamped: true,
+  });
+  assert.equal(parseDescriptor(new Uint8Array(80).fill(0xff)), null);
+  assert.equal(parseDescriptor(descriptor().subarray(0, 79)), null);
+  const newer = descriptor();
+  newer[8] = 2;
+  assert.equal(parseDescriptor(newer), null);
+  const unterminated = descriptor({ board: 'x'.repeat(48) });
+  assert.equal(parseDescriptor(unterminated), null);
+  assert.equal(parseDescriptor(descriptor({ stamp: false })).stamped, false);
+});
+
+test('a blank chip has nothing installed', async () => {
+  const { boot } = await chipWith([]);
+  assert.deepEqual(await readInstalled(boot), { layout: 'blank' });
+});
+
+test('0.1.0 is recognised by its single image', async () => {
+  const { boot } = await chipWith([[FLASH_BASE, vectorTable(0x20007800, FLASH_BASE)]]);
+  assert.deepEqual(await readInstalled(boot), { layout: 'single' });
+});
+
+test('the bootloader with an application reports its version', async () => {
+  const { boot } = await chipWith([
+    [FLASH_BASE, vectorTable(0x20007700, FLASH_BASE)],
+    [APP_ADDRESS, vectorTable(0x20007700, APP_ADDRESS)],
+    [DESCRIPTOR_ADDRESS, descriptor()],
+  ]);
+  const got = await readInstalled(boot);
+  assert.equal(got.layout, 'bootloader');
+  assert.equal(got.appPresent, true);
+  assert.equal(got.firmware.version, '0.3.0');
+});
+
+test('the bootloader alone, or with 0.2.0, or with another board\'s app', async () => {
+  let { boot } = await chipWith([[FLASH_BASE, vectorTable(0x20007700, FLASH_BASE)]]);
+  assert.deepEqual(await readInstalled(boot), { layout: 'bootloader', appPresent: false, firmware: null });
+  ({ boot } = await chipWith([
+    [FLASH_BASE, vectorTable(0x20007700, FLASH_BASE)],
+    [APP_ADDRESS, vectorTable(0x20007700, APP_ADDRESS)],
+  ]));
+  assert.deepEqual(await readInstalled(boot), { layout: 'bootloader', appPresent: true, firmware: null });
+  ({ boot } = await chipWith([
+    [FLASH_BASE, vectorTable(0x20007700, FLASH_BASE)],
+    [APP_ADDRESS, vectorTable(0x20007700, APP_ADDRESS)],
+    [DESCRIPTOR_ADDRESS, descriptor({ board: 'com.punderworks.body' })],
+  ]));
+  assert.equal((await readInstalled(boot)).firmware, null);
+});
+
+test('versions compare numerically', () => {
+  assert.equal(compareVersions('0.2.0', '0.10.0'), -1);
+  assert.equal(compareVersions('1.0.0', '1.0.0'), 0);
+  assert.equal(compareVersions('1.0.1', '1.0.0'), 1);
+  assert.equal(compareVersions('1.0', '1.0.0'), 0);
+});
+
+test('the summary offers the right install', () => {
+  const app = (version) => ({ layout: 'bootloader', appPresent: true, firmware: parseDescriptor(descriptor({ version })) });
+  assert.deepEqual(installedSummary({ layout: 'blank' }, '0.3.0'), { text: 'No firmware installed.', action: 'Install firmware 0.3.0' });
+  assert.equal(installedSummary({ layout: 'blank' }, null).action, null);
+  assert.equal(installedSummary({ layout: 'single' }, '0.3.0').action, 'Update to 0.3.0');
+  assert.match(installedSummary({ layout: 'bootloader', appPresent: false, firmware: null }, '0.3.0').text, /missing/);
+  assert.match(installedSummary({ layout: 'bootloader', appPresent: true, firmware: null }, '0.3.0').text, /0\.2\.0/);
+  let s = installedSummary(app([0, 2, 5]), '0.3.0');
+  assert.match(s.text, /0\.3\.0 is available/);
+  assert.equal(s.action, 'Update to 0.3.0');
+  s = installedSummary(app([0, 3, 0]), '0.3.0');
+  assert.match(s.text, /Up to date/);
+  assert.equal(s.action, 'Reinstall 0.3.0');
+  s = installedSummary(app([0, 4, 0]), '0.3.0');
+  assert.equal(s.action, 'Install 0.3.0 (older)');
+  s = installedSummary(app([0, 3, 0]), null);
+  assert.deepEqual(s, { text: 'Firmware 0.3.0 (46ce9092) with the CAN bootloader.', action: null });
 });
 
 test('sha256 is lowercase hex', async () => {

@@ -4,9 +4,13 @@
   "type": "module",
   "description": "Web Serial installer for DroidCANBridge: firmware and settings over the FTDI header",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "e2e": "playwright test"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
   }
 }

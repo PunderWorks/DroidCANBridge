@@ -17,7 +17,7 @@ def image(base, size, stamp=True):
     desc[0:8] = mi.DESCRIPTOR_MAGIC
     if stamp:
         desc[28:32] = mi.STAMP
-    img[0x200:0x250] = desc
+    img[mi.DESCRIPTOR_OFFSET:mi.DESCRIPTOR_OFFSET + 80] = desc
     return bytes(img)
 
 
@@ -53,6 +53,13 @@ class MergeTest(unittest.TestCase):
     def test_application_must_be_stamped(self):
         with self.assertRaisesRegex(mi.MergeError, "isn't stamped"):
             mi.merge(image(0x08000000, 1000), image(0x08008000, 3000, stamp=False))
+
+    def test_descriptor_must_follow_the_vector_table(self):
+        app = bytearray(image(0x08008000, 3000))
+        app[0x200:0x250] = app[mi.DESCRIPTOR_OFFSET:mi.DESCRIPTOR_OFFSET + 80]
+        app[mi.DESCRIPTOR_OFFSET:mi.DESCRIPTOR_OFFSET + 80] = bytes(80)
+        with self.assertRaisesRegex(mi.MergeError, "no app descriptor at 0xc0"):
+            mi.merge(image(0x08000000, 1000), bytes(app))
 
     def test_main(self):
         tmp = Path(tempfile.mkdtemp())

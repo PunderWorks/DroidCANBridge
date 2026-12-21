@@ -18,7 +18,7 @@ enum class ProfileId : uint8_t {
   kAstroPixels = punder_can::serial::kProfileAstroPixels,  // AstroPixels / AstroPixelsPlus dome lighting
   kPsiPro = punder_can::serial::kProfilePsiPro,            // PSI Pro Connected (Processor State Indicator)
   kMaestro = punder_can::serial::kProfileMaestro,          // Pololu Maestro servo controller
-  kHcr = 4,  // Human Cyborg Relations (HCR) Vocalizer; PunderCAN kProfileHcr once it lands
+  kHcr = punder_can::serial::kProfileHcr,                  // Human Cyborg Relations (HCR) Vocalizer
 };
 
 struct Profile {

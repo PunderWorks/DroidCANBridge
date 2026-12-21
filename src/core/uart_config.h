@@ -42,8 +42,8 @@ public:
 
   uint8_t apply(uint32_t baud, uint8_t format, uint32_t *actualBaud) override;
 
-  uint32_t baud() const { return fBaud; }
-  uint8_t format() const { return fFormat; }
+  uint32_t baud() const override { return fBaud; }
+  uint8_t format() const override { return fFormat; }
 
 private:
   UartDriver &fDriver;

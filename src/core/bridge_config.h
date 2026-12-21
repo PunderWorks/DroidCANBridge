@@ -1,23 +1,28 @@
 // bridge_config.h
 // Who this bridge is on the bus and how its UART starts: node ID, profile,
 // the builder's label, and (for the Custom profile) baud rate and format.
-// The web installer writes these into the settings page over the FTDI header;
-// until it has, the bridge runs on defaultConfig().
+// The web installer writes these into the settings page over the FTDI header
+// (core/settings.h); until it has, the bridge runs on BridgeConfig's defaults.
 #pragma once
 
 #include <stddef.h>
 #include <stdint.h>
 
+#include <punder_can/node_ids.h>
+#include <punder_can/serial_bridge.h>
+
 namespace dcb {
 
-// Node IDs set aside for bridges (PunderCAN register: Amidala 10,
-// DroidPowerSense 60 + circuit). Every bridge on a bus needs its own.
-constexpr uint8_t kBridgeNodeIdMin = 70;
-constexpr uint8_t kBridgeNodeIdMax = 99;
+// Node IDs set aside for bridges (PunderCAN punder_can/node_ids.h: Amidala
+// 10, DroidPowerSense 60 + circuit, bridges 70-99). Every bridge on a bus
+// needs its own.
+constexpr uint8_t kBridgeNodeIdMin = punder_can::node_ids::kBridgeMin;
+constexpr uint8_t kBridgeNodeIdMax = punder_can::node_ids::kBridgeMax;
 constexpr uint8_t kDefaultNodeId = kBridgeNodeIdMin;
 
-// The builder's name for this bridge, e.g. "dome-front-psi": printable ASCII.
-constexpr size_t kLabelMax = 32;
+// The builder's name for this bridge, e.g. "dome-front-psi": printable ASCII,
+// reported to the host by punderworks.serial.GetPortInfo.
+constexpr size_t kLabelMax = punder_can::serial::kMaxLabel;
 
 struct BridgeConfig {
   uint8_t nodeId = kDefaultNodeId;

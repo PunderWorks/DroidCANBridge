@@ -27,6 +27,7 @@ struct StatusSnapshot {
   uint16_t poolUsed = 0;
   uint16_t poolPeak = 0;
   uint16_t poolCapacity = 0;
+  const char *settings = "";         // settingsStatusName()
 };
 
 // Writes one line (no newline) into `out`; returns its length, truncated to

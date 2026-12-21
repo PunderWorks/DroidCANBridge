@@ -7,15 +7,18 @@
 
 #include <stdint.h>
 
+#include <punder_can/serial_bridge.h>
+
 namespace dcb {
 
-// Stored in the settings page: values never change once shipped. Add new
-// profiles at the end.
+// Stored in the settings page and reported by GetPortInfo: the numbers are
+// PunderCAN's (punderworks.serial.GetPortInfo PROFILE_*) and never change.
 enum class ProfileId : uint8_t {
-  kCustom = 0,       // baud and format set by the builder
-  kAstroPixels = 1,  // AstroPixels / AstroPixelsPlus dome lighting
-  kPsiPro = 2,       // PSI Pro Connected (Processor State Indicator)
-  kMaestro = 3,      // Pololu Maestro servo controller
+  kCustom = punder_can::serial::kProfileCustom,            // baud and format set by the builder
+  kAstroPixels = punder_can::serial::kProfileAstroPixels,  // AstroPixels / AstroPixelsPlus dome lighting
+  kPsiPro = punder_can::serial::kProfilePsiPro,            // PSI Pro Connected (Processor State Indicator)
+  kMaestro = punder_can::serial::kProfileMaestro,          // Pololu Maestro servo controller
+  kHcr = punder_can::serial::kProfileHcr,                  // Human Cyborg Relations (HCR) Vocalizer
 };
 
 struct Profile {

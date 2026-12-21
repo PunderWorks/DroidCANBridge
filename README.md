@@ -42,14 +42,15 @@ Each bridge has:
   | AstroPixels | AstroPixels / AstroPixelsPlus | 9600 8N1 |
   | PSI Pro | PSI Pro Connected | 2400 8N1 (its Teeces-compatible default) |
   | Pololu Maestro | Maestro servo controller | 9600 8N1 |
+  | HCR Vocalizer | Human Cyborg Relations Vocalizer (embedded) | 9600 8N1 (its Config.txt default) |
   | Custom | anything else | your choice, 1200–1,000,000 baud, 8N1/8E1/8O1/8N2 |
 
 - **A label**: your name for it, such as `dome-front-psi`, for logs and for picking it out in
   Amidala.
 
-The web installer, still to come, will set these over the FTDI header. Until then they are
-build flags: `-DDCB_NODE_ID=71 -DDCB_PROFILE=2 -DDCB_LABEL='"dome-psi"'` (profile numbers:
-0 Custom, 1 AstroPixels, 2 PSI Pro, 3 Maestro; `-DDCB_BAUD=` for Custom).
+The web installer sets these over the FTDI header and stores them in the settings page (the last
+2 KB flash page). A bridge with no settings yet runs on node 70, Custom 9600 8N1, no label, and
+reports a health warning until it is set up.
 
 The FTDI header doubles as a status console (115200 8N1): a line every 10 s and on any key, with the
 node ID, label, profile, host, CAN bus state and byte counters.
@@ -60,8 +61,30 @@ pio test -e native                 # unit and end-to-end tests, no hardware
 scripts/firmware/coverage.sh       # the same with a coverage report (needs gcovr)
 ```
 
-To flash, hold SW_BOOT, connect the FTDI cable (DTR resets the board into the ROM bootloader) and
-write `.pio/build/droidcanbridge/firmware.bin` to `0x08000000` with STM32CubeProgrammer or
-`stm32flash`. On a new chip, clear `nBOOT_SEL` first (see
-[PCB/README.md](PCB/README.md#firmware-requirements-from-the-hardware)); the firmware also clears it
-at startup if it finds it set.
+## Web installer
+
+[`installer/`](installer/) is a web page that installs the firmware and sets a bridge's node ID,
+profile and label over the FTDI header, using Web Serial (Chrome or Edge on a desktop). It talks to
+the STM32's ROM bootloader (ST AN3155) at 57600 8E1: hold BOOT, click Connect, release BOOT once it
+says connected. A brand-new bridge connects without the button. The page reads the saved settings
+into the form, so changing a label is a connect and a save.
+
+The page writes the firmware, then the settings page. It never writes option bytes. A new chip
+reaches the bootloader only while its flash is empty, so the page erases the firmware's first page
+first and writes it last, after the rest of the image is written and verified. An install
+interrupted at any point still leaves the chip starting in the bootloader. Once the firmware has
+run, it clears `nBOOT_SEL` itself, and from then on BOOT always reaches the bootloader.
+
+`.github/workflows/installer.yml` deploys the page to GitHub Pages with the latest release's
+firmware beside it: publish a release tagged `v<version>` (the version in `src/version.h`). Until
+the first release the page can only save settings. GitHub Pages must be enabled for the repository
+with "GitHub Actions" as its source.
+
+```sh
+cd installer && node --test        # installer tests, against a simulated STM32 bootloader
+python3 -m http.server -d installer   # try the page locally (Web Serial works on localhost)
+```
+
+To flash by hand instead, hold SW_BOOT, connect the FTDI cable (DTR resets the board into the ROM
+bootloader) and write `.pio/build/droidcanbridge/firmware.bin` to `0x08000000` with
+STM32CubeProgrammer or `stm32flash`.

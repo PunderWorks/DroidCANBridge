@@ -157,11 +157,15 @@ Supply states: WAGO only, FTDI only, both, and the bridge unpowered with the UAR
 - **PB6 (UART TX):** open-drain alternate function, internal pull-up and pull-down off (required to
   sustain more than 4 V, DS14720 Table 21 note 2).
 - **PB7 (UART RX):** no internal pull needed (R_RXPU).
-- **FDCAN (PunderWorks CAN standard):** classic CAN 2.0 frame format with FD mode off, not just a
-  matching data rate, and payloads of at most 8 bytes. One bit rate across the bus, set by the
-  motor controllers, with the sample point at ~87.5% (match it on every node). Enable protocol
-  exception handling too, so a stray FD frame is ignored instead of answered with error frames.
-  The hardware stays FD-capable, so a later move to FD is firmware and segmenting only.
+- **FDCAN (PunderWorks CAN standard):** classic CAN 2.0B frame format with FD mode off, not just a
+  matching data rate, 29-bit IDs and payloads of at most 8 bytes. The bus runs at 1 Mbit/s with an
+  80 % sample point (PunderCAN `docs/design.md`, "Bit timing", decided 2026-12-10; this replaces
+  the ~87.5 % noted here earlier, which the ESP32 nodes can't reach). From the 48 MHz HSI48 the
+  nearest setting is prescaler 2, 1 + 18 + 5 = 24 time quanta, SJW 4: 79.2 %
+  (`src/core/can_timing.h`). Enable protocol exception handling too, so a stray FD frame is
+  ignored instead of answered with error frames. The hardware stays FD-capable, so a later move to
+  FD is firmware and segmenting only. HSI48's accuracy leaves little CAN clock margin when hot:
+  see [next-revision.md](next-revision.md).
 - **Shared pads:** leave PB8, PB0-PB2, PA9, PA10, PA15, PB3-PB5 untouched (analog). Use the SYSCFG
   remap only if the pad assignment changes.
 - **Flashing:** the ROM bootloader on USART2 (8 data bits, even parity, 1 stop bit; AN2606 Table 19).
@@ -328,9 +332,10 @@ and H1/H2 out of it.
 5. Clear nBOOT_SEL with STM32CubeProgrammer over the FTDI; then confirm hold-SW_BOOT + DTR reset
    enters the bootloader, before and after flashing firmware.
 6. CAN: CANH/CANL recessive ≈ 2.5 V, 120 Ω between them with J_TERM fitted (60 Ω with both ends
-   terminated). Exchange classic frames with a known node (DroidPowerSense) at the motor
-   controllers' bit rate and an 87.5% sample point; confirm no error frames when an FD node
-   transmits FD frames. Confirm the pinout against DroidPowerSense with one cable: pin 1 GND on
+   terminated). Exchange classic frames with a known node (Amidala or DroidPowerSense) at
+   1 Mbit/s, 80 % sample point (79.2 % on the bridge); confirm no error frames when an FD node
+   transmits FD frames, and repeat warm (the HSI48 clock drifts with temperature, see
+   [next-revision.md](next-revision.md)). Confirm the pinout against DroidPowerSense with one cable: pin 1 GND on
    both ends.
 7. CAN_GND: continuity J_CAN1.1 to J_CAN2.1 (direct), and to GND through F_CAN_GND (≤ 6 Ω). With
    the WAGO GND disconnected and a load returning through a CAN cable's ground, F_CAN_GND trips and

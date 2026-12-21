@@ -21,4 +21,47 @@ standard UART and back, so droid components without CAN support can join a CAN n
 Status: PCB complete (50 x 40 mm, two layers): routed, silkscreen and graphics done (PunderWorks
 logo and a QR code to this repo on the back); not yet ordered. Gerbers, drills, BOM and placement
 are in [`PCB/production/`](PCB/production/). Hardware is in [`PCB/`](PCB/) (see
-[PCB/README.md](PCB/README.md) for requirements and design decisions); firmware will live in `src/`.
+[PCB/README.md](PCB/README.md) for requirements and design decisions), firmware in `src/`.
+
+## Firmware
+
+The bridge is a node on the PunderWorks CAN bus (DroneCAN, classic CAN 2.0B, 1 Mbit/s) built on
+[PunderCAN](https://github.com/PunderWorks/PunderCAN)'s serial bridging. It doesn't interpret the
+device's bytes: what the device sends goes to the bridge's host (normally Amidala) in
+`punderworks.serial.Data` messages, and what the host sends goes to the device's RX. The host claims
+the port with `punderworks.serial.Configure`, which can also change the baud rate and format, and
+credit flow control keeps a slow device from being flooded.
+
+Each bridge has:
+
+- **A node ID** in the bridge block, **70–99**. Every bridge on a bus needs its own.
+- **A profile**: what's connected, which sets the UART's starting baud rate and format.
+
+  | Profile | Device | UART |
+  |---|---|---|
+  | AstroPixels | AstroPixels / AstroPixelsPlus | 9600 8N1 |
+  | PSI Pro | PSI Pro Connected | 2400 8N1 (its Teeces-compatible default) |
+  | Pololu Maestro | Maestro servo controller | 9600 8N1 |
+  | Custom | anything else | your choice, 1200–1,000,000 baud, 8N1/8E1/8O1/8N2 |
+
+- **A label**: your name for it, such as `dome-front-psi`, for logs and for picking it out in
+  Amidala.
+
+The web installer, still to come, will set these over the FTDI header. Until then they are
+build flags: `-DDCB_NODE_ID=71 -DDCB_PROFILE=2 -DDCB_LABEL='"dome-psi"'` (profile numbers:
+0 Custom, 1 AstroPixels, 2 PSI Pro, 3 Maestro; `-DDCB_BAUD=` for Custom).
+
+The FTDI header doubles as a status console (115200 8N1): a line every 10 s and on any key, with the
+node ID, label, profile, host, CAN bus state and byte counters.
+
+```sh
+pio run -e droidcanbridge          # build (requires PlatformIO)
+pio test -e native                 # unit and end-to-end tests, no hardware
+scripts/firmware/coverage.sh       # the same with a coverage report (needs gcovr)
+```
+
+To flash, hold SW_BOOT, connect the FTDI cable (DTR resets the board into the ROM bootloader) and
+write `.pio/build/droidcanbridge/firmware.bin` to `0x08000000` with STM32CubeProgrammer or
+`stm32flash`. On a new chip, clear `nBOOT_SEL` first (see
+[PCB/README.md](PCB/README.md#firmware-requirements-from-the-hardware)); the firmware also clears it
+at startup if it finds it set.

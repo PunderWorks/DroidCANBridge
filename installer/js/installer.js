@@ -5,8 +5,9 @@
 //
 // A factory-fresh STM32C092 ignores the BOOT0 pin (option bit nBOOT_SEL = 1)
 // and reaches the bootloader only while its flash is empty: the chip checks
-// the first word of flash at reset (RM0490 §3.1.4). The firmware clears
-// nBOOT_SEL itself on its first start (src/hw/boot_select.cpp), and from then
+// the first word of flash at reset (RM0490 §3.1.4). The firmware's CAN
+// bootloader (the image's first 32 KB) clears nBOOT_SEL on its first start
+// (src/bootloader/main.cpp, src/hw/boot_select.cpp), and from then
 // on holding SW_BOOT through a reset always reaches the bootloader. So the
 // installer never writes option bytes (a mistake there could lock the chip);
 // it only reads them to show the state. Until the firmware has run once, the

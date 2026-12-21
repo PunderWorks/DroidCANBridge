@@ -4,14 +4,19 @@
 // must cross both ways, the profile's baud rate must survive a host that only
 // claims the port, and a slow device must never be written past what its
 // UART can take.
+#include <string.h>
 #include <unity.h>
 
 #include <deque>
 #include <string>
 
+#include <punder_can/file_server.h>
+#include <punder_can/handoff.h>
 #include <punder_can/serial_bridge.h>
 #include <punder_can/serial_link.h>
 #include <punder_can/static_node.h>
+#include <punder_can/updatee.h>
+#include <punder_can/updater.h>
 #include <sim_bus.h>
 
 #include "core/bridge_config.h"
@@ -87,6 +92,11 @@ struct Configured {
   }
 };
 
+struct Resets {
+  int count = 0;
+  static void reset(void *ctx) { static_cast<Resets *>(ctx)->count++; }
+};
+
 struct Rig {
   sim::SimBus bus;
 
@@ -99,10 +109,16 @@ struct Rig {
   SerialBridge bridge;
   SerialBridgePort port{0, toHost, sizeof(toHost), toDevice, sizeof(toDevice), uartConfig};
   UartPump pump{uart, port};
+  uint8_t handoffRam[sizeof(HandoffRecord)] = {};
+  Resets resets;
+  HandoffSink handoff{handoffRam, Resets::reset, &resets};
+  Updatee updatee;
 
   // The host (Amidala's role).
   AmidalaNode hostNode;
   SerialHost host;
+  FileServer server;
+  Updater updater;
   uint8_t linkBuf[1024];
   SerialLink link{kBridge, 0, linkBuf, sizeof(linkBuf)};
   Received got;
@@ -121,9 +137,13 @@ struct Rig {
 
     Identity id;
     id.name = "com.punderworks.droidcanbridge";
+    id.hwMajor = 1;
     bridgeNode.setIdentity(id);
     TEST_ASSERT_TRUE(bridge.attach(bridgeNode));
     TEST_ASSERT_TRUE(bridge.add(port));
+    TEST_ASSERT_TRUE(updatee.attach(bridgeNode, handoff));
+    TEST_ASSERT_TRUE(server.attach(hostNode));
+    TEST_ASSERT_TRUE(updater.attach(hostNode, server));
     TEST_ASSERT_TRUE(host.attach(hostNode));
     TEST_ASSERT_TRUE(host.add(link));
     link.setReceiver(Received::on, &got);
@@ -139,7 +159,9 @@ struct Rig {
       now++;
       pump.service(now);
       bridge.tick(now);
+      updatee.tick(now);
       host.tick(now);
+      updater.tick(now);
       bus.step(now);
     }
   }
@@ -306,9 +328,44 @@ void test_hcr_bridge_reports_its_profile() {
   TEST_ASSERT_EQUAL_STRING("body-vocalizer", g.info.label);
 }
 
+namespace {
+PUNDERCAN_APP_DESCRIPTOR(kUpdate, "com.punderworks.droidcanbridge", 1, 0, 0, 0, 2, 0, 0x2222);
+
+struct OneImage : ImageSource {
+  uint8_t bytes[4096] = {};
+  OneImage() { memcpy(bytes + 0x200, &kUpdate, sizeof(kUpdate)); }
+  const char *path() const override { return "f5"; }
+  uint32_t size() const override { return sizeof(bytes); }
+  int32_t read(uint32_t offset, uint8_t *buf, uint16_t len) override {
+    if (offset >= sizeof(bytes)) return 0;
+    uint32_t n = sizeof(bytes) - offset < len ? sizeof(bytes) - offset : len;
+    memcpy(buf, bytes + offset, n);
+    return (int32_t)n;
+  }
+};
+}  // namespace
+
+// main.cpp's update path: the bridge answers BeginFirmwareUpdate, leaves the
+// record for its CAN bootloader and resets, reading nothing itself.
+void test_bridge_hands_a_firmware_update_to_its_bootloader() {
+  Rig r(ProfileId::kHcr);
+  OneImage img;
+  TEST_ASSERT_EQUAL(Updater::Result::kNone, r.updater.start(kBridge, img, r.now));
+  r.run(300);
+  TEST_ASSERT_EQUAL(Updatee::Result::kHandedOff, r.updatee.lastResult());
+  TEST_ASSERT_EQUAL(1, r.resets.count);
+  TEST_ASSERT_EQUAL_UINT32(0, r.server.stats().reads);
+  HandoffRecord rec;
+  TEST_ASSERT_TRUE(HandoffRecord::take(r.handoffRam, &rec));
+  TEST_ASSERT_EQUAL_UINT8(kHost, rec.source);
+  TEST_ASSERT_EQUAL_UINT8(2, rec.pathLen);
+  TEST_ASSERT_EQUAL_MEMORY("f5", rec.path, 2);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_profile_sets_the_uart_at_boot);
+  RUN_TEST(test_bridge_hands_a_firmware_update_to_its_bootloader);
   RUN_TEST(test_device_bytes_are_dropped_until_a_host_configures);
   RUN_TEST(test_host_claiming_the_port_keeps_the_profile_baud);
   RUN_TEST(test_host_bytes_reach_the_device);

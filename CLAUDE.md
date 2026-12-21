@@ -18,7 +18,10 @@ before changing the hardware, and add to it rather than re-deciding something al
 - `ci/` — the Cargo-locked Stackup CLI (`ci/stackup/`) and the PCB sync check (`check_pcb_sync.py`).
 - `src/`, `test/`, `boards/`, `platformio.ini` — firmware (PlatformIO + STM32duino, C++, STM32C092).
   `src/core/` is hardware-agnostic and covered by native tests; `src/hw/` holds the thin FDCAN, UART,
-  clock and option-byte adapters; `main.cpp` wires them to PunderCAN's `SerialBridge`.
+  clock, flash and option-byte adapters; `main.cpp` wires them to PunderCAN's `SerialBridge`.
+  `src/bootloader/` is the 32 KB CAN bootloader (env `bootloader`); the application links at
+  `0x08008000` and is stamped after the build. `src/core/memory_map.h` holds the layout, which
+  `platformio.ini` repeats for the linker.
   `boards/` has the custom board definition and linker script.
 - `installer/` — the Web Serial installer (firmware + settings over the FTDI header, via the ROM
   bootloader). Logic in `installer/js/` is tested with `node --test` against a simulated

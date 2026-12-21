@@ -26,10 +26,10 @@
 #include <stdint.h>
 
 #include "core/bridge_config.h"
+#include "core/memory_map.h"
 
 namespace dcb {
 
-constexpr uint32_t kSettingsAddress = 0x0803F800;
 constexpr uint32_t kSettingsMagic = 0x53424344;  // "DCBS"
 constexpr uint8_t kSettingsLayout = 1;
 constexpr size_t kSettingsSize = 52;             // the record

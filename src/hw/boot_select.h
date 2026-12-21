@@ -4,9 +4,10 @@
 // A factory-fresh STM32C092 has nBOOT_SEL = 1: it ignores the BOOT0 pin and
 // reaches the bootloader only while its flash is empty. With no SWD pads on
 // this board, a chip flashed in that state could never get back to the
-// bootloader except through its own firmware. The installer clears
-// nBOOT_SEL before the first flash (PCB/README.md, "Firmware requirements");
-// this is the backstop for a board that somehow skipped that step.
+// bootloader except through its own firmware. So the CAN bootloader, which
+// runs first on every reset, clears nBOOT_SEL the first time it starts; the
+// web installer relies on that and never writes option bytes itself
+// (installer/js/installer.js, PCB/README.md "Firmware requirements").
 #pragma once
 
 namespace dcb {

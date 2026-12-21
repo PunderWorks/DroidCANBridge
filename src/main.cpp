@@ -7,11 +7,14 @@
 // hardware access in src/hw.
 #include <Arduino.h>
 #include <punder_can/app_descriptor.h>
+#include <punder_can/handoff.h>
 #include <punder_can/serial_bridge.h>
 #include <punder_can/static_node.h>
+#include <punder_can/updatee.h>
 #include <string.h>
 
 #include "core/bridge_config.h"
+#include "core/memory_map.h"
 #include "core/profiles.h"
 #include "core/settings.h"
 #include "core/status_line.h"
@@ -22,7 +25,7 @@
 #include "hw/fdcan_bus.h"
 #include "version.h"
 
-PUNDERCAN_APP_DESCRIPTOR(kAppDesc, "com.punderworks.droidcanbridge", HW_MAJOR, HW_MINOR_MIN, HW_MINOR_MAX,
+PUNDERCAN_APP_DESCRIPTOR(kAppDesc, DCB_BOARD_NAME, HW_MAJOR, HW_MINOR_MIN, HW_MINOR_MAX,
                          FIRMWARE_MAJOR, FIRMWARE_MINOR, FIRMWARE_PATCH, DCB_VCS_COMMIT);
 
 namespace {
@@ -44,6 +47,13 @@ punder_can::BridgeNode gNode;
 punder_can::SerialBridge gBridge;
 punder_can::SerialBridgePort gPort(0, gToHost, sizeof(gToHost), gToDevice, sizeof(gToDevice), gUartConfig);
 dcb::UartPump gPump(gUart, gPort);
+
+// Firmware updates: the application answers BeginFirmwareUpdate, leaves a
+// handoff record for the CAN bootloader (core/memory_map.h) and resets; the
+// bootloader pulls the image (src/bootloader).
+void resetChip(void *) { NVIC_SystemReset(); }
+punder_can::HandoffSink gHandoff((void *)dcb::kHandoffAddress, resetChip, nullptr);
+punder_can::Updatee gUpdatee;
 uint32_t gLastStatusMs = 0;
 
 const char *profileName() {
@@ -90,7 +100,6 @@ void loadConfig() {
 
 void setup() {
   Serial.begin(kConsoleBaud);
-  dcb::ensureBootFromPin();  // resets once if nBOOT_SEL was still set
 
   Serial.print(F("\r\nDroidCANBridge "));
   Serial.print(FIRMWARE_MAJOR);
@@ -98,6 +107,7 @@ void setup() {
   Serial.print(FIRMWARE_MINOR);
   Serial.print('.');
   Serial.println(FIRMWARE_PATCH);
+  // The CAN bootloader clears nBOOT_SEL before it starts this image.
   if (!dcb::bootFromPin()) Serial.println(F("Warning: nBOOT_SEL is set; SW_BOOT can't reach the bootloader"));
 
   loadConfig();
@@ -115,6 +125,7 @@ void setup() {
   gNode.setIdentity(id);
 
   if (!gBridge.attach(gNode) || !gBridge.add(gPort)) Serial.println(F("Serial bridge setup failed"));
+  if (!gUpdatee.attach(gNode, gHandoff)) Serial.println(F("Firmware update setup failed"));
   gPort.setInfo(gConfig.profile, gConfig.label);  // what GetPortInfo reports
   if (!gBus.begin()) Serial.println(F("CAN controller failed to start"));
   gNode.start(gConfig.nodeId, &gBus, millis());
@@ -130,6 +141,7 @@ void loop() {
 
   gPump.service(now);
   gBridge.tick(now);
+  gUpdatee.tick(now);
   // uavcan.protocol.NodeStatus: HEALTH_ERROR off the bus, HEALTH_WARNING on
   // default settings, else HEALTH_OK.
   gNode.setHealth(gBus.offBus() ? 2 : gSettings != dcb::SettingsStatus::kOk ? 1 : 0);

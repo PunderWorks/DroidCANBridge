@@ -1,4 +1,4 @@
-// Copied from PunderCAN v0.4.0 test/support/sim_bus.h (MIT): the library does not
+// Copied from PunderCAN v0.8.1 test/support/sim_bus.h (MIT): the library does not
 // export its test helpers. Keep in step with PunderCAN when it changes.
 // sim_bus.h
 // A simulated CAN bus for native tests: several Nodes in one process. A
@@ -27,10 +27,13 @@ struct Sent {
 
 class SimBus {
 public:
-  static constexpr int kMaxPorts = 8;
+  // A full bus: Amidala and every node it tracks.
+  static constexpr int kMaxPorts = 64;
 
-  // Connects a node; returns the CanBus to pass to Node::start().
+  // Connects a node; returns the CanBus to pass to Node::start(), or null
+  // when the bus is full.
   punder_can::CanBus *attach(punder_can::Node &node) {
+    if (fCount >= kMaxPorts) return nullptr;
     Port &p = fPorts[fCount];
     p.bus = this;
     p.index = fCount;

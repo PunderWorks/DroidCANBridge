@@ -1,0 +1,32 @@
+{
+  "build": {
+    "core": "stm32",
+    "cpu": "cortex-m0plus",
+    "extra_flags": "-DSTM32C0 -DSTM32C092xx -DARDUINO_GENERIC_C092FCPX",
+    "f_cpu": "48000000L",
+    "framework_extra_flags": {
+      "arduino": "-D__CORTEX_SC=0"
+    },
+    "mcu": "stm32c092fcp6",
+    "product_line": "STM32C092xx",
+    "variant": "STM32C0xx/C092ECY_C092F(B-C)P",
+    "arduino": {
+      "variant_h": "variant_generic.h"
+    },
+    "ldscript": "boards/stm32c092xc.ld"
+  },
+  "frameworks": [
+    "arduino"
+  ],
+  "name": "DroidCANBridge (STM32C092FCP6)",
+  "upload": {
+    "maximum_ram_size": 30720,
+    "maximum_size": 260096,
+    "protocol": "serial",
+    "protocols": [
+      "serial"
+    ]
+  },
+  "url": "https://github.com/PunderWorks/DroidCANBridge",
+  "vendor": "PunderWorks"
+}

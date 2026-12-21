@@ -14,7 +14,10 @@ before changing the hardware, and add to it rather than re-deciding something al
   datasheets (fetched with the `pcb-design` skill's `datasheet.py`), and the KiCad project
   (`DroidCANBridge.*`) lives beside them.
 - `ci/` — the Cargo-locked Stackup CLI (`ci/stackup/`) and the PCB sync check (`check_pcb_sync.py`).
-- `src/`, `include/`, `test/` — firmware (PlatformIO, STM32C092). Not started yet.
+- `src/`, `test/`, `boards/`, `platformio.ini` — firmware (PlatformIO + STM32duino, C++, STM32C092).
+  `src/core/` is hardware-agnostic and covered by native tests; `src/hw/` holds the thin FDCAN, UART,
+  clock and option-byte adapters; `main.cpp` wires them to PunderCAN's `SerialBridge`.
+  `boards/` has the custom board definition and linker script.
 
 ## Git workflow
 
@@ -44,7 +47,7 @@ KiCad schematics (there are none). Hardware work follows the `pcb-design` skill.
 - CI (`.github/workflows/ci.yml`) runs the Stackup check and the PCB sync check on PCB changes. The
   only required check on `main` should be `CI Result`; add any new job to its `needs` list.
 
-## Firmware (once it exists)
+## Firmware
 
 **Test coverage**
 - All new logic gets unit tests in `test/`, running on the native PlatformIO environment

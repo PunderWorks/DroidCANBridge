@@ -149,7 +149,9 @@ struct Rig {
     link.setReceiver(Received::on, &got);
     hostNode.start(kHost, bus.attach(hostNode), kT0);
     bridgeNode.start(kBridge, bus.attach(bridgeNode), kT0);
-    run(Node::kListenMs + 200);  // both online and known to each other
+    // Both online and known to each other: each waits its askDelayMs()
+    // before asking the other's GetNodeInfo.
+    run(Node::kListenMs + hostNode.askDelayMs() + bridgeNode.askDelayMs() + 200);
   }
 
   // One main loop of each node per millisecond: the bridge's loop is

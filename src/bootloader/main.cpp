@@ -3,6 +3,7 @@
 // (PunderCAN docs/design.md, "STM32 bridge CAN bootloader"). It
 //
 //  - clears nBOOT_SEL the first time it runs (hw/boot_select.h);
+//  - runs under the watchdog whenever it stays on the bus (core/health.h);
 //  - with no handoff record and a good application, starts it at once;
 //  - with a handoff record, joins the bus as the bridge's own node and pulls
 //    the new image from the node that asked for it, into the application
@@ -23,9 +24,11 @@
 
 #include "core/app_flash_sink.h"
 #include "core/boot_plan.h"
+#include "core/health.h"
 #include "core/memory_map.h"
 #include "hw/boot_select.h"
 #include "hw/fdcan_bus.h"
+#include "hw/watchdog.h"
 #include "hw/start_app.h"
 #include "hw/stm32_flash.h"
 #include "version.h"
@@ -52,6 +55,11 @@ void setup() {
                                      (const uint8_t *)dcb::kSettingsAddress);
   if (plan.action == punder_can::BootAction::kRunApp) dcb::startApp();
 
+  // Staying on the bus: the watchdog covers the update too. (On the way to
+  // the application it stays off; the application starts its own.) The reset
+  // flags are left for the application to read.
+  dcb::watchdogStart(dcb::kWatchdogSetting);
+
   punder_can::Identity id;
   id.name = DCB_BOARD_NAME;
   id.vcsCommit = DCB_VCS_COMMIT;
@@ -74,6 +82,7 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
+  dcb::watchdogFeed();
   gBus.service(now);
   CanardCANFrame f;
   while (gBus.receive(&f)) gNode.onFrame(f, now);

@@ -55,6 +55,10 @@ reports a health warning until it is set up.
 The FTDI header doubles as a status console (115200 8N1): a line every 10 s and on any key, with the
 node ID, label, profile, host, CAN bus state and byte counters.
 
+A 2 s hardware watchdog restarts the bridge if its firmware ever stops running (the bootloader runs
+under it too while it is updating). After a watchdog restart the console says so, the status line
+ends `reset by watchdog`, and the bridge reports a health warning to Amidala for a minute.
+
 ### Firmware updates over CAN
 
 Once a bridge has firmware 0.2.0 or later, Amidala updates it over the bus like any other PunderWorks

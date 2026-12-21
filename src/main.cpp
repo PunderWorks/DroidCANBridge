@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "core/bridge_config.h"
+#include "core/health.h"
 #include "core/memory_map.h"
 #include "core/profiles.h"
 #include "core/settings.h"
@@ -23,6 +24,7 @@
 #include "hw/boot_select.h"
 #include "hw/device_uart.h"
 #include "hw/fdcan_bus.h"
+#include "hw/watchdog.h"
 #include "version.h"
 
 PUNDERCAN_APP_DESCRIPTOR(kAppDesc, DCB_BOARD_NAME, HW_MAJOR, HW_MINOR_MIN, HW_MINOR_MAX,
@@ -55,6 +57,7 @@ void resetChip(void *) { NVIC_SystemReset(); }
 punder_can::HandoffSink gHandoff((void *)dcb::kHandoffAddress, resetChip, nullptr);
 punder_can::Updatee gUpdatee;
 uint32_t gLastStatusMs = 0;
+bool gWatchdogReset = false;  // the last reset was the watchdog
 
 const char *profileName() {
   const dcb::Profile *p = dcb::findProfile(gConfig.profile);
@@ -79,6 +82,7 @@ void printStatus() {
   s.poolPeak = pool.peak;
   s.poolCapacity = pool.capacity;
   s.settings = dcb::settingsStatusName(gSettings);
+  s.watchdogReset = gWatchdogReset;
   char line[256];
   dcb::formatStatus(line, sizeof(line), s);
   Serial.println(line);
@@ -99,6 +103,10 @@ void loadConfig() {
 }  // namespace
 
 void setup() {
+  // The bootloader leaves the reset flags alone, so they are still the
+  // cause of the last reset; reading them clears them.
+  gWatchdogReset = dcb::watchdogCausedReset(true);
+  dcb::watchdogStart(dcb::kWatchdogSetting);  // fed every loop from here on
   Serial.begin(kConsoleBaud);
 
   Serial.print(F("\r\nDroidCANBridge "));
@@ -107,6 +115,7 @@ void setup() {
   Serial.print(FIRMWARE_MINOR);
   Serial.print('.');
   Serial.println(FIRMWARE_PATCH);
+  if (gWatchdogReset) Serial.println(F("Restarted by the watchdog: the firmware stopped running"));
   // The CAN bootloader clears nBOOT_SEL before it starts this image.
   if (!dcb::bootFromPin()) Serial.println(F("Warning: nBOOT_SEL is set; SW_BOOT can't reach the bootloader"));
 
@@ -134,6 +143,7 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
+  dcb::watchdogFeed();
 
   gBus.service(now);
   CanardCANFrame f;
@@ -142,9 +152,7 @@ void loop() {
   gPump.service(now);
   gBridge.tick(now);
   gUpdatee.tick(now);
-  // uavcan.protocol.NodeStatus: HEALTH_ERROR off the bus, HEALTH_WARNING on
-  // default settings, else HEALTH_OK.
-  gNode.setHealth(gBus.offBus() ? 2 : gSettings != dcb::SettingsStatus::kOk ? 1 : 0);
+  gNode.setHealth(dcb::bridgeHealth(gBus.offBus(), gSettings == dcb::SettingsStatus::kOk, gWatchdogReset, now));
   gNode.tick(now);
 
   // Status on the FTDI header: every 10 s, and at once for any key.

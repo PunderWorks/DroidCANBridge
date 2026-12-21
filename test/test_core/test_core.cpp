@@ -9,6 +9,7 @@
 #include "core/bridge_config.h"
 #include "core/can_timing.h"
 #include "core/frame_ring.h"
+#include "core/health.h"
 #include "core/profiles.h"
 #include "core/settings.h"
 #include "core/status_line.h"
@@ -545,6 +546,57 @@ void test_status_line_names_the_bridge_and_its_host() {
   TEST_ASSERT_TRUE(line.find("settings ok") != std::string::npos);
 }
 
+void test_status_line_reports_a_watchdog_reset() {
+  StatusSnapshot s = snapshot();
+  char buf[320];
+  formatStatus(buf, sizeof(buf), s);
+  TEST_ASSERT_TRUE(std::string(buf).find("watchdog") == std::string::npos);
+  s.watchdogReset = true;
+  formatStatus(buf, sizeof(buf), s);
+  TEST_ASSERT_TRUE(std::string(buf).find("| reset by watchdog") != std::string::npos);
+}
+
+// ---- Health -------------------------------------------------------------------
+
+void test_health_is_error_off_the_bus() {
+  TEST_ASSERT_EQUAL_UINT8(2, bridgeHealth(true, true, false, 0));
+  TEST_ASSERT_EQUAL_UINT8(2, bridgeHealth(true, false, true, 0));
+}
+
+void test_health_warns_on_default_settings() {
+  TEST_ASSERT_EQUAL_UINT8(1, bridgeHealth(false, false, false, 999999));
+  TEST_ASSERT_EQUAL_UINT8(0, bridgeHealth(false, true, false, 0));
+}
+
+void test_health_warns_for_a_minute_after_a_watchdog_reset() {
+  TEST_ASSERT_EQUAL_UINT8(1, bridgeHealth(false, true, true, 0));
+  TEST_ASSERT_EQUAL_UINT8(1, bridgeHealth(false, true, true, kWatchdogWarningMs - 1));
+  TEST_ASSERT_EQUAL_UINT8(0, bridgeHealth(false, true, true, kWatchdogWarningMs));
+}
+
+void test_watchdog_setting_fits_the_counter() {
+  WatchdogSetting w = watchdogSetting(2000, 32000);
+  TEST_ASSERT_EQUAL_UINT8(2, w.prescaler);  // divide by 16: 2000 Hz
+  TEST_ASSERT_EQUAL_UINT16(3999, w.reload);
+  TEST_ASSERT_EQUAL_UINT32(2000, watchdogTimeoutMs(w, 32000));
+  w = watchdogSetting(1, 32000);
+  TEST_ASSERT_EQUAL_UINT8(0, w.prescaler);
+  TEST_ASSERT_EQUAL_UINT16(7, w.reload);
+  w = watchdogSetting(32768, 32000);  // the longest it counts
+  TEST_ASSERT_EQUAL_UINT8(6, w.prescaler);
+  TEST_ASSERT_EQUAL_UINT16(4095, w.reload);
+  w = watchdogSetting(100000, 32000);  // longer: clamped
+  TEST_ASSERT_EQUAL_UINT8(6, w.prescaler);
+  TEST_ASSERT_EQUAL_UINT16(4095, w.reload);
+  w = watchdogSetting(0, 32000);
+  TEST_ASSERT_EQUAL_UINT16(0, w.reload);
+  for (uint32_t ms = 1; ms <= 32768; ms = ms * 3 + 1) {
+    w = watchdogSetting(ms, 32000);
+    TEST_ASSERT_TRUE(w.prescaler <= 6 && w.reload <= 4095);
+    TEST_ASSERT_TRUE(watchdogTimeoutMs(w, 32000) <= ms);  // never longer than asked
+  }
+}
+
 void test_status_line_without_a_host() {
   StatusSnapshot s = snapshot();
   s.host = 0;
@@ -617,5 +669,10 @@ int main() {
   RUN_TEST(test_settings_keep_an_unknown_profile);
   RUN_TEST(test_settings_encode_refuses_what_would_not_decode);
   RUN_TEST(test_settings_status_names);
+  RUN_TEST(test_status_line_reports_a_watchdog_reset);
+  RUN_TEST(test_health_is_error_off_the_bus);
+  RUN_TEST(test_health_warns_on_default_settings);
+  RUN_TEST(test_health_warns_for_a_minute_after_a_watchdog_reset);
+  RUN_TEST(test_watchdog_setting_fits_the_counter);
   return UNITY_END();
 }

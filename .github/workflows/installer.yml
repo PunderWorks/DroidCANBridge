@@ -134,7 +134,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -R main/installer/. _site/
-          rm -rf _site/test _site/package.json
+          rm -rf _site/test _site/e2e _site/package.json _site/package-lock.json _site/playwright.config.mjs
           if [ -n "${{ steps.release.outputs.tag }}" ]; then
             app=()
             if [ -f release/src/bootloader/main.cpp ]; then

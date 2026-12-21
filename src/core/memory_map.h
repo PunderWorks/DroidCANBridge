@@ -25,6 +25,11 @@ constexpr uint32_t kBootloaderSize = 0x8000;
 constexpr uint32_t kAppAddress = kFlashBase + kBootloaderSize;
 constexpr uint32_t kSettingsAddress = 0x0803F800;
 constexpr uint32_t kAppSize = kSettingsAddress - kAppAddress;  // 227328
+// The application's app descriptor sits right after its vector table (48
+// words on the C092), at a fixed place so the web installer reads the
+// installed version with one 80-byte read (boards/stm32c092xc.ld,
+// .app_descriptor; scripts/firmware/merge_image.py checks it).
+constexpr uint32_t kAppDescriptorOffset = 0xC0;
 constexpr uint32_t kAppFirstPage = kBootloaderSize / kFlashPageSize;  // 16
 constexpr uint32_t kSettingsPage = (kSettingsAddress - kFlashBase) / kFlashPageSize;  // 127
 

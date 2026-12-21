@@ -4,7 +4,8 @@
 0xFF up to 0x08008000, then the application (src/core/memory_map.h).
 
 The application must be stamped (scripts/firmware/stamp_app.py runs after
-every build); the bootloader runs nothing else. Amidala's CAN update takes
+every build; the bootloader runs nothing else) and carry its app descriptor
+right after the vector table, where the installer reads the version. Amidala's CAN update takes
 the application image alone, never this one.
 
 Usage: scripts/firmware/merge_image.py BOOTLOADER.bin APP.bin -o FULL.bin
@@ -19,6 +20,7 @@ APP_SIZE = 0x0803F800 - 0x08008000
 RAM = (0x20000000, 0x20000000 + 30 * 1024)
 STAMP = struct.pack("<I", 0x53544D50)  # "STMP", reserved[2] of a stamped descriptor
 DESCRIPTOR_MAGIC = b"PWAppDsc"
+DESCRIPTOR_OFFSET = 0xC0  # right after the vector table (src/core/memory_map.h, kAppDescriptorOffset)
 
 
 class MergeError(Exception):
@@ -36,8 +38,8 @@ def check_vectors(image, base, what):
 
 
 def stamped(app):
-    at = app.find(DESCRIPTOR_MAGIC)
-    return at >= 0 and app[at + 20 + 8:at + 20 + 12] == STAMP
+    at = DESCRIPTOR_OFFSET
+    return app[at + 20 + 8:at + 20 + 12] == STAMP
 
 
 def merge(bootloader, app):
@@ -47,6 +49,8 @@ def merge(bootloader, app):
         raise MergeError(f"application is {len(app)} bytes; at most {APP_SIZE} fit")
     check_vectors(bootloader, 0x08000000, "bootloader")
     check_vectors(app, 0x08008000, "application")
+    if app[DESCRIPTOR_OFFSET:DESCRIPTOR_OFFSET + 8] != DESCRIPTOR_MAGIC:
+        raise MergeError(f"application has no app descriptor at 0x{DESCRIPTOR_OFFSET:x}, where the installer reads it")
     if not stamped(app):
         raise MergeError("application isn't stamped (scripts/firmware/stamp_app.py)")
     return bytes(bootloader) + b"\xff" * (BOOTLOADER_SIZE - len(bootloader)) + bytes(app)

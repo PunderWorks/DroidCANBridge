@@ -203,7 +203,8 @@ jobs:
 
   # ── Web installer ─────────────────────────────────────────────────────────
   # The installer's settings encoder, bootloader client and install order
-  # (installer/js), against a simulated STM32 bootloader, and the script
+  # (installer/js), against a simulated STM32 bootloader; the page in a
+  # browser against the same simulator; and the script
   # that packages a release for it. installer.yml deploys the page.
   installer:
     name: Installer Tests
@@ -221,6 +222,26 @@ jobs:
       - name: Installer tests
         working-directory: installer
         run: node --test
+
+      # The page itself (app.js, webserial.js) in Chromium, with Web Serial
+      # leading to the same simulated bootloader.
+      - name: Install Playwright
+        working-directory: installer
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        working-directory: installer
+        run: npx playwright test
+
+      - name: Upload the browser test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: installer/playwright-report/
+          retention-days: 7
 
       - name: Packaging script tests
         run: python3 -m unittest discover -s scripts -p 'test_installer_manifest.py'

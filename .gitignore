@@ -85,3 +85,8 @@ PCB/datasheets/AN2606.*
 PCB/libraries/3dmodels/WAGO_*.stp
 PCB/libraries/3dmodels/TS-1187A*.step
 PCB/libraries/3dmodels/*.zip
+
+# Web installer: npm packages and Playwright output
+installer/node_modules/
+installer/test-results/
+installer/playwright-report/

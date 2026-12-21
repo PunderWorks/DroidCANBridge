@@ -27,7 +27,10 @@
 #include "hw/watchdog.h"
 #include "version.h"
 
-PUNDERCAN_APP_DESCRIPTOR(kAppDesc, DCB_BOARD_NAME, HW_MAJOR, HW_MINOR_MIN, HW_MINOR_MAX,
+// In its own section, placed right after the vector table (kAppDescriptorOffset
+// in core/memory_map.h), so the web installer finds the installed version
+// with one read.
+__attribute__((section(".app_descriptor"))) PUNDERCAN_APP_DESCRIPTOR(kAppDesc, DCB_BOARD_NAME, HW_MAJOR, HW_MINOR_MIN, HW_MINOR_MAX,
                          FIRMWARE_MAJOR, FIRMWARE_MINOR, FIRMWARE_PATCH, DCB_VCS_COMMIT);
 
 namespace {

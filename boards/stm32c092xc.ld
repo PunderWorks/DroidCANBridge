@@ -1,7 +1,8 @@
 /* Copied from STM32duino 3.0.0 variants/STM32C0xx/C092RBT_C092RC(I-T)/ldscript.ld: the
  * generic C092F variant ships none. Same die (256 KB flash, 30 KB RAM). The image size
  * limit in droidcanbridge.json (upload.maximum_size) keeps the last 2 KB page free for
- * the settings page at 0x0803F800. */
+ * the settings page at 0x0803F800. Changed here: .app_descriptor follows the vector
+ * table (src/core/memory_map.h, kAppDescriptorOffset). */
 /*
 ******************************************************************************
 **
@@ -60,6 +61,8 @@ SECTIONS
   {
     . = ALIGN(4);
     KEEP(*(.isr_vector)) /* Startup code */
+    . = ALIGN(8);
+    KEEP(*(.app_descriptor)) /* DroidCANBridge: the app descriptor, at a fixed offset */
     . = ALIGN(4);
   } >FLASH
 

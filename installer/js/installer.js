@@ -24,7 +24,14 @@ export const SETTINGS_PAGE = (SETTINGS_ADDRESS - FLASH_BASE) / PAGE_SIZE;  // 12
 export const MAX_IMAGE_SIZE = SETTINGS_ADDRESS - FLASH_BASE;              // 260096, as the linker script
 export const PRODUCT_ID = 0x44d;                                          // STM32C091/C092 (AN2606)
 export const OPTION_BYTES_ADDRESS = 0x1fff7800;                           // FLASH_OPTR
+export const APP_ADDRESS = 0x08008000;                                    // after the CAN bootloader (0.2.0 on)
+export const DESCRIPTOR_ADDRESS = APP_ADDRESS + 0xc0;                     // right after its vector table (0.3.0 on)
+export const BOARD_NAME = 'com.punderworks.droidcanbridge';
 const RAM_BASE = 0x20000000;
+// Initial stack pointers tell the layouts apart: 0.1.0 had the whole RAM
+// (stack top 0x20007800); from 0.2.0 both images leave the top 256 bytes to
+// the bootloader handoff record (stack top 0x20007700).
+const SP_SINGLE_IMAGE = 0x20007800;
 const RAM_SIZE = 30 * 1024;
 const OPTR_NBOOT_SEL = 1 << 24;
 const OPTR_RDP_MASK = 0xff;
@@ -142,6 +149,96 @@ function padForCheck(head) {
   const view = new Uint8Array(MAX_IMAGE_SIZE);
   view.set(head);
   return view;
+}
+
+// The app descriptor (PunderCAN app_descriptor.h, 80 bytes) as
+// { board, hwMajor, hwMinorMin, hwMinorMax, version, commit, stamped }, or
+// null if `bytes` doesn't hold one.
+export function parseDescriptor(bytes) {
+  if (bytes.length < 80 || String.fromCharCode(...bytes.subarray(0, 8)) !== 'PWAppDsc' || bytes[8] !== 1) return null;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const board = bytes.subarray(32, 80);
+  const end = board.indexOf(0);
+  if (end < 0) return null;
+  return {
+    board: String.fromCharCode(...board.subarray(0, end)),
+    hwMajor: bytes[9],
+    hwMinorMin: bytes[10],
+    hwMinorMax: bytes[11],
+    version: `${bytes[12]}.${bytes[13]}.${bytes[14]}`,
+    commit: v.getUint32(16, true).toString(16).padStart(8, '0'),
+    stamped: v.getUint32(28, true) === 0x53544d50,
+  };
+}
+
+function vectors(head) {
+  const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  return { sp: v.getUint32(0, true), reset: v.getUint32(4, true) };
+}
+
+function looksLikeVectors({ sp, reset }, base, size) {
+  return sp > RAM_BASE && sp <= RAM_BASE + RAM_SIZE && (reset & 1) === 1 && reset >= base && reset < base + size;
+}
+
+// What's on the chip now:
+//   { layout: 'blank' }                       nothing (or not ours)
+//   { layout: 'single' }                      0.1.0: one image from 0x08000000, no CAN bootloader
+//   { layout: 'bootloader', firmware }        the CAN bootloader, with the application's
+//                                             descriptor, or firmware null when the application
+//                                             is missing (it is in maintenance mode) or predates
+//                                             the fixed descriptor (0.2.0)
+//   plus appPresent: whether an application vector table follows the bootloader.
+export async function readInstalled(boot) {
+  const start = vectors(await boot.readMemory(FLASH_BASE, 8));
+  if (!looksLikeVectors(start, FLASH_BASE, MAX_IMAGE_SIZE)) return { layout: 'blank' };
+  if (start.sp === SP_SINGLE_IMAGE) return { layout: 'single' };
+  const app = vectors(await boot.readMemory(APP_ADDRESS, 8));
+  const appPresent = looksLikeVectors(app, APP_ADDRESS, SETTINGS_ADDRESS - APP_ADDRESS);
+  let firmware = null;
+  if (appPresent) {
+    const d = parseDescriptor(await boot.readMemory(DESCRIPTOR_ADDRESS, 80));
+    if (d && d.board === BOARD_NAME) firmware = d;
+  }
+  return { layout: 'bootloader', appPresent, firmware };
+}
+
+// -1, 0 or 1, comparing "a.b.c" versions.
+export function compareVersions(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0) ? -1 : 1;
+  }
+  return 0;
+}
+
+// For the page: { text, action } where action is the install button's
+// label for `available` (the manifest's version, or null if none).
+export function installedSummary(installed, available) {
+  const offer = (verb) => (available ? `${verb} ${available}` : null);
+  switch (installed.layout) {
+    case 'blank':
+      return { text: 'No firmware installed.', action: offer('Install firmware') };
+    case 'single':
+      return {
+        text: 'Firmware 0.1.0, from before the CAN bootloader. Installing a newer one adds it.',
+        action: offer('Update to'),
+      };
+    default:
+      if (!installed.appPresent) {
+        return { text: 'CAN bootloader only: the application is missing (an update was cut short).', action: offer('Install firmware') };
+      }
+      if (!installed.firmware) {
+        return { text: 'Firmware 0.2.0 with the CAN bootloader.', action: offer('Update to') };
+      }
+  }
+  const { version, commit } = installed.firmware;
+  const text = `Firmware ${version} (${commit}) with the CAN bootloader.`;
+  if (!available) return { text, action: null };
+  const cmp = compareVersions(version, available);
+  if (cmp < 0) return { text: `${text} ${available} is available.`, action: `Update to ${available}` };
+  if (cmp === 0) return { text: `${text} Up to date.`, action: `Reinstall ${available}` };
+  return { text: `${text} That's newer than this page's ${available}.`, action: `Install ${available} (older)` };
 }
 
 // Starts the firmware (or, after a settings-only change, restarts it).

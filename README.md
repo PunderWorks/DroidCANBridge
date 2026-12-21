@@ -93,7 +93,9 @@ scripts/firmware/coverage.sh       # the same with a coverage report (needs gcov
 profile and label over the FTDI header, using Web Serial (Chrome or Edge on a desktop). It talks to
 the STM32's ROM bootloader (ST AN3155) at 57600 8E1: hold BOOT, click Connect, release BOOT once it
 says connected. A brand-new bridge connects without the button. The page reads the saved settings
-into the form, so changing a label is a connect and a save.
+into the form, so changing a label is a connect and a save. It also shows which firmware the bridge
+runs, read from the application's descriptor at a fixed place, `0x0800_80C0`, right after its
+vector table (from 0.3.0; the build checks it is there).
 
 The page writes the firmware, then the settings page. It never writes option bytes. A new chip
 reaches the bootloader only while its flash is empty, so the page erases the firmware's first page
@@ -108,6 +110,8 @@ with "GitHub Actions" as its source.
 
 ```sh
 cd installer && node --test        # installer tests, against a simulated STM32 bootloader
+cd installer && npm ci && npx playwright install chromium && npx playwright test
+                                   # the page in Chromium, Web Serial faked onto the same simulator
 python3 -m http.server -d installer   # try the page locally (Web Serial works on localhost)
 ```
 

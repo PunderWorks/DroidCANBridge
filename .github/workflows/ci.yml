@@ -136,8 +136,9 @@ jobs:
 
   # ── Firmware ──────────────────────────────────────────────────────────────
   # Native unit tests of the hardware-agnostic core (src/core) with a line
-  # coverage floor, then the real STM32C092 build. src/hw and main.cpp are
-  # covered only by the build: keep them thin.
+  # coverage floor, then the real STM32C092 builds: the application and the
+  # CAN bootloader. src/hw, main.cpp and bootloader/main.cpp are covered only
+  # by the build: keep them thin.
   firmware:
     name: Firmware Tests + Build
     needs: changes
@@ -176,16 +177,28 @@ jobs:
           path: coverage/
           retention-days: 30
 
+      - name: Firmware script tests
+        run: python3 -m unittest discover -s scripts/firmware -p 'test_*.py'
+
+      # The application (stamped after the build) and the CAN bootloader, then
+      # the two merged into the image the installer writes.
       - name: Build firmware
-        run: pio run -e droidcanbridge
+        run: |
+          pio run -e droidcanbridge -e bootloader
+          python3 .pio/libdeps/droidcanbridge/PunderCAN/scripts/stamp_image.py .pio/build/droidcanbridge/firmware.bin --check
+          python3 scripts/firmware/merge_image.py .pio/build/bootloader/firmware.bin \
+            .pio/build/droidcanbridge/firmware.bin -o .pio/build/droidcanbridge-full.bin
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:
           name: droidcanbridge-firmware
           path: |
+            .pio/build/droidcanbridge-full.bin
             .pio/build/droidcanbridge/firmware.bin
             .pio/build/droidcanbridge/firmware.elf
+            .pio/build/bootloader/firmware.bin
+            .pio/build/bootloader/firmware.elf
           retention-days: 30
 
   # ── Web installer ─────────────────────────────────────────────────────────

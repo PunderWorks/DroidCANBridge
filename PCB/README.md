@@ -158,7 +158,8 @@ Supply states: WAGO only, FTDI only, both, and the bridge unpowered with the UAR
   bytes alone, since a bad option-byte write over the bootloader could lock the chip. It erases
   flash page 0 first and writes it last, so the chip looks empty, and keeps reaching the
   bootloader, until the whole image is written and verified. The firmware's first act at startup
-  is clearing nBOOT_SEL (`src/hw/boot_select.cpp`). The one gap: a first firmware that dies before
+  is clearing nBOOT_SEL (`src/hw/boot_select.cpp`); from 0.2.0 that is the CAN bootloader's
+  first act, so a bad application can't stop it. The one gap: a first firmware that dies before
   that line would leave no way back. STM32CubeProgrammer's `-ob nBOOT_SEL=0` before the first
   install closes it for anyone who wants that certainty.
 - **PB6 (UART TX):** open-drain alternate function, internal pull-up and pull-down off (required to

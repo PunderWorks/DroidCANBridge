@@ -55,8 +55,30 @@ reports a health warning until it is set up.
 The FTDI header doubles as a status console (115200 8N1): a line every 10 s and on any key, with the
 node ID, label, profile, host, CAN bus state and byte counters.
 
+### Firmware updates over CAN
+
+Once a bridge has firmware 0.2.0 or later, Amidala updates it over the bus like any other PunderWorks
+board: upload the release's `droidcanbridge-<version>-app.bin` and pick the bridge. The flash holds
+two programs:
+
+| Flash | Size | What |
+|---|---|---|
+| `0x0800_0000` | 32 KB | CAN bootloader (`src/bootloader/`), written only by the web installer |
+| `0x0800_8000` | 222 KB | The application (`src/main.cpp`), replaced by CAN updates |
+| `0x0803_F800` | 2 KB | Settings page, kept by both |
+
+The application accepts the update, leaves a note in RAM for the bootloader and resets. The
+bootloader joins the bus as the same node, pulls the image from Amidala, checks it (one app
+descriptor for this board and hardware, plus a CRC-32 stamped into it after the build) and starts
+it. It checks the application on every boot and runs only an intact one. If an update is cut
+short, the bootloader stays on the bus in maintenance mode, reporting software version 0.0, and
+accepts the update again from Amidala. The FTDI header and the web installer stay the last resort.
+The design is PunderCAN's ("STM32 bridge CAN bootloader" in its `docs/design.md`).
+
 ```sh
-pio run -e droidcanbridge          # build (requires PlatformIO)
+pio run                            # build the application and the bootloader (requires PlatformIO)
+scripts/firmware/merge_image.py .pio/build/bootloader/firmware.bin \
+    .pio/build/droidcanbridge/firmware.bin -o full.bin   # the image the installer writes
 pio test -e native                 # unit and end-to-end tests, no hardware
 scripts/firmware/coverage.sh       # the same with a coverage report (needs gcovr)
 ```
@@ -73,7 +95,7 @@ The page writes the firmware, then the settings page. It never writes option byt
 reaches the bootloader only while its flash is empty, so the page erases the firmware's first page
 first and writes it last, after the rest of the image is written and verified. An install
 interrupted at any point still leaves the chip starting in the bootloader. Once the firmware has
-run, it clears `nBOOT_SEL` itself, and from then on BOOT always reaches the bootloader.
+run, its CAN bootloader clears `nBOOT_SEL`, and from then on BOOT always reaches the ROM bootloader.
 
 `.github/workflows/installer.yml` deploys the page to GitHub Pages with the latest release's
 firmware beside it: publish a release tagged `v<version>` (the version in `src/version.h`). Until
@@ -86,5 +108,5 @@ python3 -m http.server -d installer   # try the page locally (Web Serial works o
 ```
 
 To flash by hand instead, hold SW_BOOT, connect the FTDI cable (DTR resets the board into the ROM
-bootloader) and write `.pio/build/droidcanbridge/firmware.bin` to `0x08000000` with
-STM32CubeProgrammer or `stm32flash`.
+bootloader) and write the merged image (`droidcanbridge-<version>-full.bin` from a release, or
+`full.bin` above) to `0x08000000` with STM32CubeProgrammer or `stm32flash`.

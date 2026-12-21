@@ -2,7 +2,9 @@
 # of the latest published release beside it, so the page always installs that
 # release. The firmware is built from the release's own tag and served from
 # the same site: no cross-origin downloads, no GitHub API from the browser.
-# The same image is attached to the release.
+# The same images are attached to the release: -full.bin (bootloader and
+# application, from 0x08000000, for the installer or STM32CubeProgrammer) and
+# -app.bin (the stamped application alone, what Amidala sends over CAN).
 #
 # Runs when a release is published, when the installer changes on main, and
 # by hand. Each run rebuilds the latest release, so a page change never ships
@@ -111,12 +113,22 @@ jobs:
           key: ${{ runner.os }}-pio-${{ hashFiles('release/platformio.ini', 'release/boards/**') }}
           restore-keys: ${{ runner.os }}-pio-
 
+      # The release's own build: the application (stamped after the build) and,
+      # from v0.2.0 on, the CAN bootloader, merged into the image the page writes.
+      # v0.1.0 predates the bootloader: its application alone is the image.
       - name: Build the release firmware
         if: steps.release.outputs.tag != ''
         working-directory: release
         run: |
           pip install --upgrade platformio
-          pio run -e droidcanbridge
+          if [ -f src/bootloader/main.cpp ]; then
+            pio run -e droidcanbridge -e bootloader
+            python3 scripts/firmware/merge_image.py .pio/build/bootloader/firmware.bin \
+              .pio/build/droidcanbridge/firmware.bin -o .pio/build/full.bin
+          else
+            pio run -e droidcanbridge
+            cp .pio/build/droidcanbridge/firmware.bin .pio/build/full.bin
+          fi
 
       - name: Assemble the site
         run: |
@@ -124,8 +136,12 @@ jobs:
           cp -R main/installer/. _site/
           rm -rf _site/test _site/package.json
           if [ -n "${{ steps.release.outputs.tag }}" ]; then
+            app=()
+            if [ -f release/src/bootloader/main.cpp ]; then
+              app=(--app-bin release/.pio/build/droidcanbridge/firmware.bin)
+            fi
             python3 main/scripts/installer_manifest.py --out _site/firmware \
-              --bin release/.pio/build/droidcanbridge/firmware.bin \
+              --bin release/.pio/build/full.bin "${app[@]}" \
               --version-header release/src/version.h \
               --tag "${{ steps.release.outputs.tag }}" \
               --release-url "${{ steps.release.outputs.url }}"
@@ -139,7 +155,10 @@ jobs:
           version=$(python3 -c "import json; print(json.load(open('_site/firmware/manifest.json'))['version'])")
           staging="$RUNNER_TEMP/release-images"
           mkdir -p "$staging"
-          cp "_site/firmware/$version/firmware.bin" "$staging/droidcanbridge-$version.bin"
+          cp "_site/firmware/$version/firmware.bin" "$staging/droidcanbridge-$version-full.bin"
+          if [ -f "_site/firmware/$version/app.bin" ]; then
+            cp "_site/firmware/$version/app.bin" "$staging/droidcanbridge-$version-app.bin"
+          fi
           cp _site/firmware/manifest.json "$staging/droidcanbridge-$version-manifest.json"
           gh release upload "${{ steps.release.outputs.tag }}" "$staging"/* --repo "$GITHUB_REPOSITORY" --clobber
 

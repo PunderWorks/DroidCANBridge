@@ -8,7 +8,7 @@
 
 #define FIRMWARE_MAJOR 0
 #define FIRMWARE_MINOR 3
-#define FIRMWARE_PATCH 0
+#define FIRMWARE_PATCH 1
 
 // The board revisions this firmware runs on: V1.0 (hardware major 1, minor
 // 0 to 0).

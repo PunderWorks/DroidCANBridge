@@ -1,4 +1,4 @@
-// Copied from PunderCAN v0.8.2 test/support/sim_bus.h (MIT): the library does not
+// Copied from PunderCAN v0.11.0 test/support/sim_bus.h (MIT): the library does not
 // export its test helpers. Keep in step with PunderCAN when it changes.
 // sim_bus.h
 // A simulated CAN bus for native tests: several Nodes in one process. A

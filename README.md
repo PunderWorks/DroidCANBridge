@@ -104,7 +104,8 @@ interrupted at any point still leaves the chip starting in the bootloader. Once 
 run, its CAN bootloader clears `nBOOT_SEL`, and from then on BOOT always reaches the ROM bootloader.
 
 `.github/workflows/installer.yml` deploys the page to GitHub Pages with the latest release's
-firmware beside it: publish a release tagged `v<version>` (the version in `src/version.h`). Until
+firmware beside it: publish a release tagged `v<version>` (the version in `src/version.h`), with
+its notes from [CHANGELOG.md](CHANGELOG.md) (see "Releases" in `AGENTS.md`). Until
 the first release the page can only save settings. GitHub Pages must be enabled for the repository
 with "GitHub Actions" as its source.
 

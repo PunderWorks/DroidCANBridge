@@ -35,6 +35,36 @@ never merge. Land PRs with `gh pr merge --rebase`. The remote is `thePunderWoman
 Because PRs land by rebase, `git branch -d` and `--merged` won't recognize a landed branch. Confirm
 via `git log --oneline` or `gh pr view <branch> --json state`, then `git branch -D <branch>`.
 
+## Releases
+
+**Every release has an entry in `CHANGELOG.md`, and that entry is its release notes**: the GitHub
+release page shows it. Lead with what matters most: anything a builder must do before updating,
+then new features, then fixes. This is Amidala's changelog setup (`scripts/changelog.py` is the
+same script, pointed at this repo).
+
+CI's `changelog` job runs on every PR and fails if `src/version.h` names a version with no dated
+entry (`python3 scripts/changelog.py check`). So a version bump brings its entry in the same PR.
+Every entry is a release: there's no `## Unreleased` section (the check refuses one), so the
+changelog only ever lists what shipped. Whoever bumps the version writes the entry from the PRs
+since the last release (`git log --oneline vX.Y.Z..HEAD`).
+
+To cut a release:
+1. Open a PR that bumps `FIRMWARE_MAJOR`/`MINOR`/`PATCH` in `src/version.h` and adds the entry,
+   newest first, in the form
+   `## [X.Y.Z](https://github.com/PunderWorks/DroidCANBridge/releases/tag/vX.Y.Z) - YYYY-MM-DD`.
+   Use `###` headings inside it (Before you update, Added, Changed, Fixed, Updating, ...), and give
+   PR numbers.
+2. Once it lands and CI on `main` passes, publish the release from that commit, with the notes
+   taken from the changelog:
+   ```
+   gh release create vX.Y.Z --target main --title vX.Y.Z --notes-file <(python3 scripts/changelog.py notes X.Y.Z --release)
+   ```
+   `--release` adds the line saying CI attaches the binaries. Publishing starts `installer.yml`,
+   which builds the release's `-full.bin` and `-app.bin` from the tag, attaches them, and moves the
+   web installer to it.
+3. Fix a typo in a published release's notes in `CHANGELOG.md` too, or the next look at the file
+   disagrees with the release page.
+
 ## Hardware design (Stackup)
 
 The electrical design is Stackup KDL — `PCB/stackup/board.kdl` and `PCB/stackup/parts.kdl` — not

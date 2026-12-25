@@ -21,6 +21,7 @@ struct StatusSnapshot {
   uint8_t format = 0;
   uint8_t host = 0;                  // 0: none
   const char *busState = "";
+  const char *canClock = "";         // canClockName(): "hse" or "hsi48"
   punder_can::BusStats bus;
   punder_can::SerialBridgePort::Stats port;
   uint32_t rxDropped = 0;            // frames lost between interrupt and loop

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "core/can_timing.h"
+#include "hw/clock.h"
 
 namespace dcb {
 
@@ -20,11 +21,14 @@ bool FdcanBus::begin() {
   if (fStarted) return true;
   gBus = this;
 
-  // Kernel clock: PCLK, 48 MHz (hw/clock.cpp). Pins: PA11/PA12, AF4, from
-  // the variant's pin map.
+  // Kernel clock: the 20 MHz HSE crystal if it starts (V1.1), else PCLK,
+  // which is HSI48 at 48 MHz (hw/clock.cpp); core/can_timing.h has the
+  // timing for each. Pins: PA11/PA12, AF4, from the variant's pin map.
+  const CanClockPlan &plan = canClockPlan(hseStart(kHseStartTimeoutMs));
+  fClock = plan.source;
   RCC_PeriphCLKInitTypeDef pclk = {};
   pclk.PeriphClockSelection = RCC_PERIPHCLK_FDCAN1;
-  pclk.Fdcan1ClockSelection = RCC_FDCAN1CLKSOURCE_PCLK1;
+  pclk.Fdcan1ClockSelection = plan.source == CanClock::kHse ? RCC_FDCAN1CLKSOURCE_HSE : RCC_FDCAN1CLKSOURCE_PCLK1;
   if (HAL_RCCEx_PeriphCLKConfig(&pclk) != HAL_OK) return false;
   __HAL_RCC_FDCAN1_CLK_ENABLE();
   pinmap_pinout(PA_11, PinMap_CAN_RD);
@@ -40,10 +44,10 @@ bool FdcanBus::begin() {
   // Protocol exception handling: a stray FD frame makes the controller wait
   // for bus idle instead of answering it with error frames.
   in.ProtocolException = ENABLE;
-  in.NominalPrescaler = kNominalTiming.prescaler;
-  in.NominalSyncJumpWidth = kNominalTiming.sjw;
-  in.NominalTimeSeg1 = kNominalTiming.tseg1;
-  in.NominalTimeSeg2 = kNominalTiming.tseg2;
+  in.NominalPrescaler = plan.timing.prescaler;
+  in.NominalSyncJumpWidth = plan.timing.sjw;
+  in.NominalTimeSeg1 = plan.timing.tseg1;
+  in.NominalTimeSeg2 = plan.timing.tseg2;
   // The data phase is unused in classic mode; any valid values.
   in.DataPrescaler = 1;
   in.DataSyncJumpWidth = 1;

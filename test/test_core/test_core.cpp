@@ -248,13 +248,56 @@ void test_starting_uart_for_an_unknown_profile_is_custom() {
 
 // ---- CAN timing ---------------------------------------------------------------
 
-void test_nominal_timing_is_1_mbit_at_79_2_percent() {
-  TEST_ASSERT_EQUAL_UINT32(24, quantaPerBit(kNominalTiming));
-  TEST_ASSERT_EQUAL_UINT32(1000000, bitRate(kFdcanClockHz, kNominalTiming));
-  TEST_ASSERT_EQUAL_UINT32(792, samplePointPermille(kNominalTiming));
+void test_hsi48_timing_is_1_mbit_at_79_2_percent() {
+  const BitTiming &t = kHsi48Plan.timing;
+  TEST_ASSERT_EQUAL_UINT32(48000000, kHsi48Plan.clockHz);
+  TEST_ASSERT_EQUAL_UINT32(24, quantaPerBit(t));
+  TEST_ASSERT_EQUAL_UINT32(1000000, bitRate(kHsi48Plan.clockHz, t));
+  TEST_ASSERT_EQUAL_UINT32(792, samplePointPermille(t));
   // Within 1 % of the bus's 80 % (Amidala: 1 + 15 + 4 of 20 quanta).
-  TEST_ASSERT_UINT32_WITHIN(10, 800, samplePointPermille(kNominalTiming));
-  TEST_ASSERT_TRUE(kNominalTiming.sjw <= kNominalTiming.tseg2);
+  TEST_ASSERT_UINT32_WITHIN(10, 800, samplePointPermille(t));
+  TEST_ASSERT_TRUE(t.sjw <= t.tseg2);
+}
+
+void test_hse_timing_matches_the_bus_exactly() {
+  // The 20 MHz crystal gives Amidala's 1 + 15 + 4 quanta, SJW 3, at
+  // prescaler 1: 1 Mbit/s at exactly 80 %.
+  const BitTiming &t = kHsePlan.timing;
+  TEST_ASSERT_EQUAL_UINT32(20000000, kHsePlan.clockHz);
+  TEST_ASSERT_EQUAL_UINT16(1, t.prescaler);
+  TEST_ASSERT_EQUAL_UINT32(20, quantaPerBit(t));
+  TEST_ASSERT_EQUAL_UINT32(1000000, bitRate(kHsePlan.clockHz, t));
+  TEST_ASSERT_EQUAL_UINT32(800, samplePointPermille(t));
+  TEST_ASSERT_EQUAL_UINT8(3, t.sjw);
+  TEST_ASSERT_TRUE(t.sjw <= t.tseg2);
+}
+
+void test_clock_plan_uses_the_crystal_only_when_it_runs() {
+  TEST_ASSERT_EQUAL((int)CanClock::kHse, (int)canClockPlan(true).source);
+  TEST_ASSERT_EQUAL_UINT32(kHseHz, canClockPlan(true).clockHz);
+  TEST_ASSERT_EQUAL((int)CanClock::kHsi48, (int)canClockPlan(false).source);
+  TEST_ASSERT_EQUAL_UINT32(kHsi48Hz, canClockPlan(false).clockHz);
+  // Each plan's timing goes with its own clock: 1 Mbit/s either way.
+  TEST_ASSERT_EQUAL_UINT32(1000000, bitRate(canClockPlan(true).clockHz, canClockPlan(true).timing));
+  TEST_ASSERT_EQUAL_UINT32(1000000, bitRate(canClockPlan(false).clockHz, canClockPlan(false).timing));
+}
+
+void test_hse_start_timeout_allows_for_a_slow_crystal() {
+  // DS14720 Table 39: 2 ms typical. Well past that, and short enough that a
+  // V1.0 board (no crystal) barely notices it at boot, far inside the 2 s
+  // watchdog that is already running.
+  TEST_ASSERT_TRUE(kHseStartTimeoutMs >= 10 * 2);
+  TEST_ASSERT_TRUE(kHseStartTimeoutMs * 10 <= kWatchdogTimeoutMs);
+}
+
+void test_board_hw_minor_follows_the_clock() {
+  TEST_ASSERT_EQUAL_UINT8(1, boardHwMinor(CanClock::kHse));    // V1.1
+  TEST_ASSERT_EQUAL_UINT8(0, boardHwMinor(CanClock::kHsi48));  // V1.0, or a V1.1 whose crystal failed
+}
+
+void test_can_clock_names() {
+  TEST_ASSERT_EQUAL_STRING("hse", canClockName(CanClock::kHse));
+  TEST_ASSERT_EQUAL_STRING("hsi48", canClockName(CanClock::kHsi48));
 }
 
 void test_amidala_timing_reference() {
@@ -524,6 +567,7 @@ static StatusSnapshot snapshot() {
   s.format = kFormat8N1;
   s.host = 10;
   s.busState = "running";
+  s.canClock = "hse";
   s.port.fromDevice = 5;
   s.port.toDevice = 7;
   s.poolUsed = 3;
@@ -540,7 +584,7 @@ void test_status_line_names_the_bridge_and_its_host() {
   std::string line(buf);
   TEST_ASSERT_TRUE(line.find("[42s] node 71 \"dome-psi\" PSI Pro 2400 8N1") == 0);
   TEST_ASSERT_TRUE(line.find("host 10") != std::string::npos);
-  TEST_ASSERT_TRUE(line.find("bus running") != std::string::npos);
+  TEST_ASSERT_TRUE(line.find("bus running clk hse tec") != std::string::npos);
   TEST_ASSERT_TRUE(line.find("to host 5 to dev 7") != std::string::npos);
   TEST_ASSERT_TRUE(line.find("pool 3/64 peak 9") != std::string::npos);
   TEST_ASSERT_TRUE(line.find("settings ok") != std::string::npos);
@@ -649,7 +693,12 @@ int main() {
   RUN_TEST(test_starting_uart_comes_from_the_profile);
   RUN_TEST(test_starting_uart_for_custom_comes_from_the_config);
   RUN_TEST(test_starting_uart_for_an_unknown_profile_is_custom);
-  RUN_TEST(test_nominal_timing_is_1_mbit_at_79_2_percent);
+  RUN_TEST(test_hsi48_timing_is_1_mbit_at_79_2_percent);
+  RUN_TEST(test_hse_timing_matches_the_bus_exactly);
+  RUN_TEST(test_clock_plan_uses_the_crystal_only_when_it_runs);
+  RUN_TEST(test_hse_start_timeout_allows_for_a_slow_crystal);
+  RUN_TEST(test_board_hw_minor_follows_the_clock);
+  RUN_TEST(test_can_clock_names);
   RUN_TEST(test_amidala_timing_reference);
   RUN_TEST(test_fdcan_state_mapping);
   RUN_TEST(test_bus_off_recovery_sequence_through_bus_monitor);

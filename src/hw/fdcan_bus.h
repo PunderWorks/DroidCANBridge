@@ -10,14 +10,20 @@
 #include <punder_can/bus_monitor.h>
 #include <punder_can/types.h>
 
+#include "core/can_timing.h"
 #include "core/frame_ring.h"
 
 namespace dcb {
 
 class FdcanBus : public punder_can::CanBus {
 public:
-  // Starts the controller and its RX interrupt. False if the HAL refuses.
+  // Starts the controller and its RX interrupt, clocked from the HSE crystal
+  // when it starts and from HSI48 otherwise (core/can_timing.h). False if the
+  // HAL refuses.
   bool begin();
+
+  // The clock begin() chose. HSI48 until begin() runs.
+  CanClock clock() const { return fClock; }
 
   // Non-blocking; false when the controller's 3-deep TX FIFO is full or the
   // bus is off (the node offers the frame again later).
@@ -44,6 +50,7 @@ private:
   punder_can::ControllerStatus::State fState = punder_can::ControllerStatus::State::kStopped;
   volatile uint32_t fFifoLost = 0;
   bool fStarted = false;
+  CanClock fClock = CanClock::kHsi48;
 };
 
 }  // namespace dcb

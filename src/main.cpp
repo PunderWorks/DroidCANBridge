@@ -77,6 +77,7 @@ void printStatus() {
   s.format = gUartConfig.format();
   s.host = gPort.host();
   s.busState = gBus.stateName();
+  s.canClock = dcb::canClockName(gBus.clock());
   s.bus = gBus.stats();
   s.port = gPort.stats();
   s.rxDropped = gBus.rxDropped();
@@ -132,14 +133,19 @@ void setup() {
     gUartConfig.begin(9600, punder_can::serial::kFormat8N1);
   }
 
-  punder_can::Identity id = punder_can::identityFrom(kAppDesc, HW_MINOR);
+  // The CAN controller first: the clock it finds says which board this is
+  // (only V1.1 has the crystal), and the identity reports that.
+  if (!gBus.begin()) Serial.println(F("CAN controller failed to start"));
+  Serial.print(F("CAN clock: "));
+  Serial.println(gBus.clock() == dcb::CanClock::kHse ? F("20 MHz crystal (V1.1)") : F("HSI48 (no crystal: V1.0)"));
+
+  punder_can::Identity id = punder_can::identityFrom(kAppDesc, dcb::boardHwMinor(gBus.clock()));
   memcpy(id.uniqueId, (const void *)UID_BASE, 12);  // the STM32's 96-bit unique ID
   gNode.setIdentity(id);
 
   if (!gBridge.attach(gNode) || !gBridge.add(gPort)) Serial.println(F("Serial bridge setup failed"));
   if (!gUpdatee.attach(gNode, gHandoff)) Serial.println(F("Firmware update setup failed"));
   gPort.setInfo(gConfig.profile, gConfig.label);  // what GetPortInfo reports
-  if (!gBus.begin()) Serial.println(F("CAN controller failed to start"));
   gNode.start(gConfig.nodeId, &gBus, millis());
   printStatus();
 }

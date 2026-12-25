@@ -59,12 +59,15 @@ void setup() {
   // the application it stays off; the application starts its own.) The reset
   // flags are left for the application to read.
   dcb::watchdogStart(dcb::kWatchdogSetting);
+  // The CAN controller first: its clock says which board this is (only V1.1
+  // has the crystal), and the update check compares that with the image.
+  gBus.begin();
 
   punder_can::Identity id;
   id.name = DCB_BOARD_NAME;
   id.vcsCommit = DCB_VCS_COMMIT;
   id.hwMajor = HW_MAJOR;
-  id.hwMinor = HW_MINOR;
+  id.hwMinor = dcb::boardHwMinor(gBus.clock());
   memcpy(id.uniqueId, (const void *)UID_BASE, 12);
   gNode.setIdentity(id);
   gNode.setMode(UAVCAN_PROTOCOL_NODESTATUS_MODE_MAINTENANCE);
@@ -73,7 +76,6 @@ void setup() {
   }
 
   gUpdatee.attach(gNode, gSink);
-  gBus.begin();
   gNode.start(plan.nodeId, &gBus, millis());
   if (plan.action == punder_can::BootAction::kUpdate) {
     gUpdatee.startFrom(plan.handoff.source, plan.handoff.path, plan.handoff.pathLen);

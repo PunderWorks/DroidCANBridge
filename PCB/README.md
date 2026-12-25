@@ -363,6 +363,13 @@ stackup bom PCB/stackup/board.kdl --locked -o PCB/production/bom/DroidCANBridge-
 The placement file needs no hand editing: the footprint attributes already keep J1-J8, SH1/SH2
 and H1/H2 out of it.
 
+[`DroidCANBridge.kicad_pcb.zip`](DroidCANBridge.kicad_pcb.zip) is the package for the PCBWay
+listing: what PCBWay's KiCad plugin (*PCBWay Plug-in for KiCad*, Plugin and Content Manager)
+uploads, namely its own Gerbers and drills, an IPC-D-356 netlist, `PCBWay_bom.csv` and
+`PCBWay_positions.csv`. The plugin writes it beside the board as it uploads. Regenerate it with
+the files above after any board change (V1.1: 24 placed parts, the same as the placement file),
+and update the PCBWay listing from it.
+
 ## Bench checklist (first board)
 
 1. Before power: inspect U1/U2/U3 orientation, D_IN/D_FTDI bands (cathode toward VSYS), D_NRST and

@@ -13,6 +13,7 @@ use "@stackup/discrete/fet/bss138"
 use "@stackup/connector/header"
 use "@stackup/connector/jumper"
 use "@stackup/mechanical"
+use "@stackup/clock/crystal"
 use "./parts.kdl"
 
 // Purchasing: one part number per value. All JLCPCB Basic (checked 2026-11-05).
@@ -37,6 +38,10 @@ mpn "0603WAF3300T5E" manufacturer="UNI-ROYAL" kind=resistor value="330Ω" {
 mpn "0805W8F1200T5E" manufacturer="UNI-ROYAL" kind=resistor value="120Ω" {
     catalog lcsc="C17437"
 }
+// C0G/NP0 ±5 %: the HSE load capacitors need a stable dielectric, not X7R.
+mpn "CL10C100JB8NNNC" manufacturer="Samsung Electro-Mechanics" kind=capacitor value="10pF" rated_voltage="50V" {
+    catalog lcsc="C1634"
+}
 
 // The design keeps its original identifier. Stackup derives every footprint's UUID from the design
 // name and the part's path, so renaming it would make the KiCad sync delete and re-place every part
@@ -58,6 +63,11 @@ design droidcanadapter {
         when kind=capacitor
         when value="4.7µF"
         set mpn="CL10A475KO8NNNC"
+    }
+    match placement {
+        when kind=capacitor
+        when value="10pF"
+        set mpn="CL10C100JB8NNNC"
     }
     match placement {
         when kind=resistor
@@ -202,11 +212,37 @@ design droidcanadapter {
         D_NRST.A1 F_CAN_GND.2 name="GND"
 
     // ── Spares ───────────────────────────────────────────────────────────────────────────
-    nc mcu.PC14 mcu.PC15 mcu.PA0 mcu.PA1 mcu.PA4 mcu.PA5 mcu.PA6 mcu.PA7 mcu.PA8 \
+    nc mcu.PA0 mcu.PA1 mcu.PA4 mcu.PA5 mcu.PA6 mcu.PA7 mcu.PA8 \
         note="spare; firmware leaves them in the reset (analog) state"
     nc mcu.PA13 note="SWDIO, not brought out: no SWD pads on this board"
 
     // ── Jumper shunts (BOM only, placed last so references don't shift) ──────────────────
     place jumper-shunt SH_TERM hand=#true note="For J_TERM: fit on the bus-end boards only"
     place jumper-shunt SH_VIO hand=#true note="For J_VIO: 1-2 = 3.3 V UART, 2-3 = 5 V UART"
+
+    // ── HSE crystal (V1.1; placed after the V1.0 parts so their references don't shift) ──────
+    // 20 MHz on PC14-OSCX_IN (pad 2) and PC15-OSCX_OUT (pad 3), which carry the HSE on packages
+    // under 48 pins (RM0490 §8.3.13, p. 187). It clocks FDCAN only (RCC_CCIPR FDCAN1SEL = 10, RM0490
+    // p. 159); SYSCLK stays on HSI48. 20 MHz gives the bus's 1 Mbit/s, 80 % timing exactly
+    // (prescaler 1, 1 + 15 + 4 tq). Firmware falls back to HSI48 if the HSE doesn't start.
+    // Start-up: the crystal's gm_crit = 4 × ESR × (2πf)² × (C0 + CL)² must stay under the
+    // oscillator's Gmcritmax 1.5 mA/V (DS14720 Table 39). ECX-32 worst case (ESR 60 Ω, C0 5 pF)
+    // at its 12 pF CL: 1.10 mA/V. The 10 pF capacitors plus ~6-7 pF of pin (CIO 5 pF, DS14720
+    // Table 50) and trace per side load it with ~8-9 pF: 0.69 mA/V, at the cost of running a
+    // few tens of ppm fast, against the ~8000 ppm the CAN timing tolerates (../README.md,
+    // Decisions).
+    // A 40 MHz crystal (ESR ≤ 40 Ω) would be ~1.7 mA/V: over the limit. Keep the crystal and
+    // both capacitors beside pads 2-3 with GND under them and no other signal between.
+    place crystal-3225 Y_HSE value="20MHz 12pF" footprint="Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm" \
+        manufacturer="ECS Inc." mpn="ECS-200-12-33-AGN-TR" lcsc=C312386 \
+        mouser="520-200-12-33-AGNT" digikey="XC2461CT-ND" \
+        note="20 MHz, CL 12 pF, ±25 ppm, ±30 ppm -40-85 °C, ESR ≤ 60 Ω (ECS ECX-32 data sheet)"
+    place capacitor C_OSC_IN value="10pF" intent=timing note="HSE load capacitor, beside pad 2"
+    place capacitor C_OSC_OUT value="10pF" intent=timing note="HSE load capacitor, beside pad 3"
+    circuit mcu.PC14 Y_HSE.xtal1 name="OSC_IN"
+    circuit mcu.PC15 Y_HSE.xtal2 name="OSC_OUT"
+    circuit mcu.PC14 C_OSC_IN ldo.out.gnd
+    circuit mcu.PC15 C_OSC_OUT ldo.out.gnd
+    // Pads 2 and 4 are the grounded lid (ECX-32 pad connections).
+    circuit Y_HSE.ground ldo.out.gnd
 }

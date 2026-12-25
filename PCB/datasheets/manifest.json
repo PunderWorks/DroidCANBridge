@@ -26,6 +26,12 @@
     "sha256": "49616ccb1c7db6415391f12a707d3b26f51e096be3b84a789f4289e9075eb82f",
     "url": "https://www.onsemi.com/pub/Collateral/BSS138-D.PDF"
   },
+  "ECS-200-12-33": {
+    "fetched": "2026-12-23",
+    "file": "ECS-200-12-33.pdf",
+    "sha256": "017d934511f250e47d8b1263d0b3337b251f3cedfbbd58ab4658a99e0f920018",
+    "url": "https://ecsxtal.com/store/pdf/ECX-32.pdf"
+  },
   "JLC-PCB-capabilities": {
     "fetched": "2026-11-05",
     "file": "JLC-PCB-capabilities.html",
@@ -50,6 +56,12 @@
     "file": "MF-NSMF.pdf",
     "sha256": "1e98bb9b863b43db0264681e6fd7683c0ecd033b63683fd8e3d7cab3e9c69bcb",
     "url": "https://www.bourns.com/docs/Product-Datasheets/mf-nsmf.pdf"
+  },
+  "NX3225GA": {
+    "fetched": "2026-12-23",
+    "file": "NX3225GA.pdf",
+    "sha256": "91edc13c6f41134a3cdb47a05be0c831b31a18c1fde1a2bd66b32288f0e72817",
+    "url": "https://www.ndk.com/images/products/catalog/c_NX3225GA_e.pdf"
   },
   "RM0490": {
     "fetched": "2026-11-05",

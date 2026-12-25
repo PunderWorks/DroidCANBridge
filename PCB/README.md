@@ -39,6 +39,7 @@ Commit the synced PCB with the KDL. CI fails if syncing would change the committ
 | Power in | J_PWR_IN, J_PWR_OUT (WAGO 2601-1102), D_IN, D_FTDI (SS14), C_VSYS | The two SS14s OR the WAGO input and the FTDI VCC onto VSYS. D_IN is the reverse-polarity protection. Each diode stops one source back-feeding the other, so the FTDI never powers the passthrough terminal. |
 | 3.3 V | ldo (AP2112K-3.3) | VSYS → +3V3 for everything on the board. |
 | MCU | mcu (STM32C092FCP6, TSSOP-20) | 100 nF + 4.7 µF on VDD; 100 nF NRST filter. |
+| CAN clock (V1.1) | Y_HSE (ECS-200-12-33-AGN-TR, 20 MHz), C_OSC_IN, C_OSC_OUT (10 pF C0G) | HSE crystal on pads 2-3 for the FDCAN kernel clock; SYSCLK stays on HSI48. See Decisions. |
 | CAN | can_xcvr (TCAN334GDR), J_CAN1/J_CAN2, F_CAN_GND, R_TERM + J_TERM | STB/SHDN left on their internal pull-downs (normal mode). Connectors: pin 1 CAN_GND, 2 CANL, 3 CANH. CAN_GND runs straight from J_CAN1 to J_CAN2 (the bus ground daisy-chains) and reaches board GND through F_CAN_GND (Bourns MF-NSMF020X-2, 1206). Fit the TERM shunt at the ends of the bus. |
 | Device UART | J_UART, J_VIO, R_TXPU, Q_RX (BSS138), R_RXPU | TX: open-drain with a 1 kΩ pull-up to the jumper-selected level. RX: BSS138 level shifter. |
 | FTDI | J_FTDI, C_DTR, D_NRST (BAT54S) | DTR is AC-coupled to NRST (Arduino-style auto-reset); the BAT54S clamps NRST between GND and +3V3. CTS is tied to GND. |
@@ -101,8 +102,8 @@ firmware must leave the unused ones in their reset (analog) state.
 | Pad | Pin (shared) | Net | Function | Notes |
 |---|---|---|---|---|
 | 1 | PB7 (PB8) | UART_RX_3V3 | USART1_RX | From Q_RX; 1 kΩ pull-up on board. |
-| 2 | PC14 | — | spare | |
-| 3 | PC15 | — | spare | |
+| 2 | PC14-OSCX_IN | OSC_IN | HSE in (V1.1) | Spare on V1.0. Y_HSE pad 1 and C_OSC_IN. |
+| 3 | PC15-OSCX_OUT | OSC_OUT | HSE out (V1.1) | Spare on V1.0. Y_HSE pad 3 and C_OSC_OUT. |
 | 4 | VDD/VDDA | +3V3 | supply | |
 | 5 | VSS/VSSA | GND | supply | |
 | 6 | PF2-NRST | NRST | reset | Bidirectional reset (factory NRST_MODE = 11). DTR auto-reset. |
@@ -172,8 +173,13 @@ Supply states: WAGO only, FTDI only, both, and the bridge unpowered with the UAR
   nearest setting is prescaler 2, 1 + 18 + 5 = 24 time quanta, SJW 4: 79.2 %
   (`src/core/can_timing.h`). Enable protocol exception handling too, so a stray FD frame is
   ignored instead of answered with error frames. The hardware stays FD-capable, so a later move to
-  FD is firmware and segmenting only. HSI48's accuracy leaves little CAN clock margin when hot:
-  see [next-revision.md](next-revision.md).
+  FD is firmware and segmenting only. HSI48's accuracy leaves little CAN clock margin when hot,
+  so V1.1 adds a crystal (next bullet).
+- **HSE (V1.1):** clock FDCAN from the 20 MHz HSE (RCC_CCIPR FDCAN1SEL = 10, RM0490 p. 159) with
+  prescaler 1, 1 + 15 + 4 = 20 time quanta, SJW 3: exactly 80 %, as Amidala's
+  `punderworksTiming()`. SYSCLK stays on HSI48. If the HSE doesn't become ready (2 ms typical,
+  DS14720 Table 39; allow generous margin), fall back to HSI48 and the 79.2 % timing, so a V1.0
+  board or one with a bad crystal still runs. The same firmware must run on both revisions.
 - **Shared pads:** leave PB8, PB0-PB2, PA9, PA10, PA15, PB3-PB5 untouched (analog). Use the SYSCFG
   remap only if the pad assignment changes.
 - **Flashing:** the ROM bootloader on USART2 (8 data bits, even parity, 1 stop bit; AN2606 Table 19).
@@ -232,6 +238,35 @@ Supply states: WAGO only, FTDI only, both, and the bridge unpowered with the UAR
   standard above. The UART stays **2-pin with no ground**: the UART device is powered from this
   board's passthrough, so its ground return is short. **WAGO 2601-1102** (10 A, lever push-in,
   horizontal entry) for power.
+
+- **HSE crystal for the CAN clock (V1.1, 2026-12-23).** Found at firmware bring-up. V1.0's only
+  clock is HSI48: factory trim −0.17 to +0.83 % (3.0 V, 30 °C), plus ±1 % drift over 0-85 °C
+  (DS14720 Table 41). The 79.2 % timing from 48 MHz (24 tq, PS2 5, SJW 4) tolerates ≈ 0.81 %
+  per node (SJW / (20 × bit) = 0.83 %; min(PS1, PS2) / (2 × (13 × bit − PS2)) = 0.81 %), so
+  ≈ 1.6 % for the bridge alone against crystal-clocked peers (Amidala and the ESP32 boards).
+  A worst-case part in a warm dome (+1.83 %) is outside that, and every ≈ 80 % timing from
+  48 MHz gives the same margin. V1.0 boards keep working on the bench; warm is the risk. Choices:
+  - **20 MHz, not 40 or 48.** 20 MHz gives 80 % exactly at prescaler 1. The oscillator's limit
+    is Gmcritmax 1.5 mA/V (DS14720 Table 39), and a crystal's gm_crit = 4 × ESR × (2πf)² ×
+    (C0 + CL)² grows with f²: a 40 MHz part (ESR ≤ 40 Ω, C0 5 pF, CL 10 pF) is ≈ 1.7 mA/V and
+    may not start. FDCAN takes the HSE directly, so the CPU keeps its 48 MHz.
+  - **ECS-200-12-33-AGN-TR** (ECX-32: 20 MHz, CL 12 pF, ±25 ppm, ±30 ppm over −40 to +85 °C,
+    ESR ≤ 60 Ω, C0 ≤ 5 pF; pads 1/3 crystal, 2/4 lid; ECS data sheet, `datasheets/ECS-200-12-33.pdf`).
+    Worst-case gm_crit at its CL: 1.10 mA/V, under 1.5. Stock 2026-12-23: Mouser 9,001, DigiKey
+    11,927, LCSC/JLCPCB 149 (C312386, Extended; no 20 MHz 3225 crystal is in JLCPCB Basic).
+    Recheck JLCPCB before ordering; global sourcing covers it from Mouser/DigiKey.
+    Second source by spec: NDK NX3225GA 20 MHz, catalog spec STD-CRG-2 (CL 8 pF, ESR ≤ 50 Ω,
+    ±20/±30 ppm, −40 to +85 °C; `datasheets/NX3225GA.pdf`); no stock found under that spec on
+    2026-12-23. Rejected: NDK NX3225GA-20MHZ-STD-CRA-1 (20k at LCSC, but its listed specs,
+    −40 to +150 °C, 100 Ω, ±150 ppm, match no NDK catalog spec), YXC X322520MSB4SI (datasheet
+    not retrievable).
+  - **10 pF C0G load capacitors** (Samsung CL10C100JB8NNNC, JLCPCB Basic C1634), deliberately
+    under the 12 pF CL: with ≈ 5 pF pin (CIO, DS14720 Table 50) and ≈ 1-2 pF of trace per side
+    the crystal sees ≈ 8-9 pF, which lowers gm_crit to ≈ 0.7 mA/V for start-up margin. The
+    price is a pull of a few tens of ppm fast; the CAN budget is ≈ 8000 ppm, and the whole
+    crystal error stays near 0.01 %.
+  - **Layout:** crystal and both capacitors beside pads 2-3, short equal traces, solid GND
+    under them, no other signal routed between (DS14720 §5.3.7 text above Table 39).
 
 ## Accepted risks and known gaps
 
@@ -302,12 +337,13 @@ edge labels. Fab files and the renders in `assets/` regenerated.
 
 [`production/`](production/) holds the Gerbers and job file (2 layers, 1.6 mm) and the PTH/NPTH
 drills with maps in `production/gerbers/`, and the purchasing BOM (`stackup bom`, with LCSC numbers
-for JLCPCB) and the placement file in `production/bom/`. The placement file lists only the 21
-JLCPCB-placed parts: the hand-soldered connectors and headers (J1-J8) and the loose jumper shunts
+for JLCPCB) and the placement file in `production/bom/`. The placement file lists only the 24
+JLCPCB-placed parts (21 on V1.0, plus Y1, C9 and C10 on V1.1): the hand-soldered connectors and headers (J1-J8) and the loose jumper shunts
 (SH1, SH2) are `hand=#true` in the KDL,
 which marks them Hand/DNP in the BOM and, from Stackup 0.3.0, makes the PCB sync give their
 footprints KiCad's *Exclude from position files* and *Exclude from BOM* attributes. The mounting
-holes' stock footprint carries both attributes itself. Check the assembler's placement preview for rotation and pin 1 on U1-U3, Q1, D1-D3 and SW1.
+holes' stock footprint carries both attributes itself. Check the assembler's placement preview for rotation and pin 1 on U1-U3, Q1, D1-D3, SW1 and
+Y1 (V1.1: the crystal is symmetrical, so only the body outline and pad 1 marking need to agree).
 U2 (STM32C092FCP6) has low/zero LCSC stock (0 at LCSC / 1 at JLCPCB on 2026-12-05; Mouser 3,482,
 DigiKey 691), so plan on Mouser/DigiKey sourcing (turnkey or consigned).
 
@@ -342,8 +378,10 @@ and H1/H2 out of it.
 6. CAN: CANH/CANL recessive ≈ 2.5 V, 120 Ω between them with J_TERM fitted (60 Ω with both ends
    terminated). Exchange classic frames with a known node (Amidala or DroidPowerSense) at
    1 Mbit/s, 80 % sample point (79.2 % on the bridge); confirm no error frames when an FD node
-   transmits FD frames, and repeat warm (the HSI48 clock drifts with temperature, see
-   [next-revision.md](next-revision.md)). Confirm the pinout against DroidPowerSense with one cable: pin 1 GND on
+   transmits FD frames, and repeat warm (the HSI48 clock drifts with temperature). V1.1:
+   confirm firmware reports the HSE running (and FDCAN on it), and that the bit rate is
+   exactly 1 Mbit/s on a scope; then fit no crystal on one board and confirm the HSI48
+   fallback still talks. Confirm the pinout against DroidPowerSense with one cable: pin 1 GND on
    both ends.
 7. CAN_GND: continuity J_CAN1.1 to J_CAN2.1 (direct), and to GND through F_CAN_GND (≤ 6 Ω). With
    the WAGO GND disconnected and a load returning through a CAN cable's ground, F_CAN_GND trips and

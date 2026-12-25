@@ -1,9 +1,11 @@
 Refs,Quantity,Value,Footprint,MF,MPN,LCSC,Mouser,DigiKey,Hand,DNP
 "C4,C6,C7","3","100nF","Capacitor_SMD:C_0603_1608Metric","YAGEO","CC0603KRX7R9BB104","C14663","","","",""
 "R4","1","10kΩ","Resistor_SMD:R_0603_1608Metric","UNI-ROYAL","0603WAF1002T5E","C25804","","","",""
+"C10,C9","2","10pF","Capacitor_SMD:C_0603_1608Metric","Samsung Electro-Mechanics","CL10C100JB8NNNC","C1634","","","",""
 "R1","1","120Ω","Resistor_SMD:R_0805_2012Metric","UNI-ROYAL","0805W8F1200T5E","C17437","","","",""
 "R2,R3","2","1kΩ","Resistor_SMD:R_0603_1608Metric","UNI-ROYAL","0603WAF1001T5E","C21190","","","",""
 "C2,C3,C8","3","1µF","Capacitor_SMD:C_0603_1608Metric","Samsung Electro-Mechanics","CL10A105KB8NNNC","C15849","","","",""
+"Y1","1","20MHz 12pF","Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm","ECS Inc.","ECS-200-12-33-AGN-TR","C312386","520-200-12-33-AGNT","XC2461CT-ND","",""
 "J7","1","3V3 | VIO | 5V","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","XFCN","PZ254V-11-03P","C2937625","","","Yes","Yes"
 "C1,C5","2","4.7µF","Capacitor_SMD:C_0603_1608Metric","Samsung Electro-Mechanics","CL10A475KO8NNNC","C19666","","","",""
 "U1","1","AP2112K-3.3","Package_TO_SOT_SMD:SOT-23-5","Diodes Incorporated","AP2112K-3.3TRG1","C51118","621-AP2112K-3.3TRG1","","",""

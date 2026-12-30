@@ -9,6 +9,25 @@ names a version with no dated entry here. Every entry is a release: there's
 no "Unreleased" section, and the PR that bumps the version writes its entry.
 See "Releases" in `AGENTS.md`.
 
+## [0.4.0](https://github.com/PunderWorks/DroidCANBridge/releases/tag/v0.4.0) - 2026-12-30
+
+Support for the V1.1 board, which clocks CAN from a 20 MHz crystal.
+
+### Before you update
+- **V1.1 boards refuse CAN updates to 0.3.1 or older.** A V1.1 board reports hardware 1.1, and every earlier image covers only 1.0, so the bootloader rejects it as the wrong board. Don't plan to roll a V1.1 board back over CAN. The web installer doesn't check the hardware version, so it can still install any release. V1.0 boards are unaffected.
+- **Set up V1.1 boards with the web installer**, so they get the 0.4.0 bootloader as well. A CAN update replaces only the application, and an older bootloader runs the bus from HSI48 and reports hardware 1.0.
+
+### Added
+- **V1.1 board support.** At boot the firmware starts the 20 MHz crystal and clocks CAN from it: 1 Mbit/s with the sample point at exactly 80 %, the same as Amidala's. Boards without a crystal (V1.0) fall back to the internal HSI48 clock as before, after waiting up to 50 ms for the crystal. The application and the bootloader both do this, and the board reports hardware 1.1 when the crystal runs, 1.0 when it doesn't. (#24, #25)
+- **Crystal failure recovery.** If the crystal stops while running, the clock security system resets the bridge, and it comes back up on HSI48 instead of dropping silently off the bus. (#25)
+- **The clock shows on the serial console.** The boot banner prints `CAN clock: 20 MHz crystal (V1.1)` or `HSI48 (no crystal: V1.0)`, and the status line adds `clk hse` or `clk hsi48` after the bus state. (#25)
+
+### Updating
+- From 0.2.0 or later over CAN: upload `droidcanbridge-0.4.0-app.bin` to Amidala and pick the bridge.
+- New boards (including every V1.1 board), or from 0.1.0: use the web installer, https://punderworks.github.io/DroidCANBridge/. It writes `droidcanbridge-0.4.0-full.bin` (bootloader + application) and keeps the saved settings. To flash by hand, write the same file at 0x08000000.
+
+Not yet tested on hardware.
+
 ## [0.3.1](https://github.com/PunderWorks/DroidCANBridge/releases/tag/v0.3.1) - 2026-12-22
 
 Built on PunderCAN v0.11.0 (0.3.0 used v0.8.2), so first installs start on the current library.

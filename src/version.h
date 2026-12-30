@@ -7,8 +7,8 @@
 #define DCB_BOARD_NAME "com.punderworks.droidcanbridge"
 
 #define FIRMWARE_MAJOR 0
-#define FIRMWARE_MINOR 3
-#define FIRMWARE_PATCH 1
+#define FIRMWARE_MINOR 4
+#define FIRMWARE_PATCH 0
 
 // The board revisions this firmware runs on: V1.0 and V1.1 (hardware major
 // 1, minor 0 to 1). The board reports its own minor version at run time:

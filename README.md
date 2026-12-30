@@ -5,6 +5,12 @@
   <img src="PCB/assets/DroidCANBridge-v1-rear.png" alt="DroidCANBridge v1.0, back: the PunderWorks logo, board name and version, and a QR code linking to this repository" width="49%">
 </p>
 
+<p align="center">
+  <img src="PCB/assets/PCB-v1-front.JPG" alt="An assembled DroidCANBridge V1.0, front: orange-lever WAGO terminals for 5 V in and out, white JST-XH CAN and serial connectors, the TERM and 3V3/5V jumpers, the boot button and the six-pin FTDI header" width="49%">
+  <img src="PCB/assets/PCB-v1-rear.JPG" alt="An assembled DroidCANBridge V1.0, back: hand-soldered through-hole joints for the connectors and headers around the PunderWorks logo, board name and QR code" width="49%">
+  <br><em>Assembled V1.0 boards</em>
+</p>
+
 A very small, inexpensive CAN-to-UART bridge for droid builders: it translates CAN bus frames to a
 standard UART and back, so droid components without CAN support can join a CAN network.
 
@@ -18,8 +24,9 @@ standard UART and back, so droid components without CAN support can join a CAN n
 - **Programming:** standard 6-pin FTDI header using the STM32's built-in serial bootloader, with
   DTR auto-reset and a boot button
 
-Status: PCB complete (50 x 40 mm, two layers): routed, silkscreen and graphics done (PunderWorks
-logo and a QR code to this repo on the back); not yet ordered. Gerbers, drills, BOM and placement
+Status: V1.0 boards are built (above). V1.1, which adds a 20 MHz crystal for the CAN clock, is
+routed and ready to order (50 x 40 mm, two layers; PunderWorks logo and a QR code to this repo on
+the back). Gerbers, drills, BOM and placement
 are in [`PCB/production/`](PCB/production/). Hardware is in [`PCB/`](PCB/) (see
 [PCB/README.md](PCB/README.md) for requirements and design decisions), firmware in `src/`.
 
